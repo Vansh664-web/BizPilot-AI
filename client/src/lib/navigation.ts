@@ -49,7 +49,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         label: 'Sales & Purchases',
-        href: '/app/sales',
+        href: '/app/transactions',
         icon: ShoppingCart,
         description: 'GST invoices, purchase bills and supplier ledgers.',
         phase: 'Phase 4',

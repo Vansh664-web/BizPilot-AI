@@ -9,6 +9,7 @@ import { DashboardPage } from '@/pages/dashboard';
 import { InventoryPage } from '@/pages/inventory';
 import { LandingPage } from '@/pages/landing';
 import { ModulePlaceholder } from '@/pages/module-placeholder';
+import { TransactionsPage } from '@/pages/transactions';
 import { NotFoundPage } from '@/pages/not-found';
 
 /** Every route under /app is authenticated and belongs to a workspace. */
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
+            <Route path="transactions" element={<TransactionsPage />} />
             <Route path="finance" element={<ModulePlaceholder moduleKey="finance" />} />
             <Route path="crm" element={<ModulePlaceholder moduleKey="crm" />} />
             <Route path="ocr" element={<ModulePlaceholder moduleKey="ocr" />} />

@@ -12,6 +12,8 @@ import { stockMovementsRouter } from './routes/stockMovements';
 import { workspaceRouter } from './routes/workspace';
 import { demoRouter } from './routes/demo';
 import { dashboardRouter } from './routes/dashboard';
+import { transactionsRouter } from './routes/transactions';
+import { contactsRouter } from './routes/contacts';
 
 const app = express();
 
@@ -63,6 +65,8 @@ app.use('/api', healthRouter);
 app.use('/api', workspaceRouter);
 app.use('/api', demoRouter);
 app.use('/api', dashboardRouter);
+app.use('/api', transactionsRouter);
+app.use('/api', contactsRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/stock-movements', stockMovementsRouter);
 
