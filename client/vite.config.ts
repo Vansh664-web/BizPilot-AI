@@ -5,8 +5,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // Read Supabase client keys from the repo-root .env (VITE_* only).
-  envDir: fileURLToPath(new URL('..', import.meta.url)),
+  // Loads client/.env (see client/.env.example).
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

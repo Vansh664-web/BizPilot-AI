@@ -3,10 +3,12 @@ import { resolve } from 'node:path';
 import { config as loadEnv } from 'dotenv';
 import { z } from 'zod';
 
-// Works when cwd is the repo root and when cwd is server/ (npm workspace scripts).
+// Supports server/.env, the repo-root .env (legacy) and npm workspace cwd.
 for (const candidate of [
   resolve(process.cwd(), '.env'),
+  resolve(process.cwd(), 'server/.env'),
   resolve(process.cwd(), '../.env'),
+  resolve(__dirname, '../.env'),
 ]) {
   if (existsSync(candidate)) {
     loadEnv({ path: candidate });
@@ -66,7 +68,7 @@ export const isGeminiConfigured = Boolean(env.GEMINI_API_KEY);
 if (env.NODE_ENV !== 'production') {
   if (!isSupabaseConfigured) {
     console.warn(
-      '[env] Supabase is not configured yet. Copy .env.example to .env and add your keys.',
+      '[env] Supabase is not configured yet. Copy server/.env.example to server/.env and add your keys.',
     );
   }
   if (!isGeminiConfigured) {

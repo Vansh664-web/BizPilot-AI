@@ -21,27 +21,3 @@ export const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'in
   ),
 );
 Input.displayName = 'Input';
-
-export function Label({ className, ...props }: React.ComponentProps<'label'>) {
-  return (
-    <label
-      data-slot="label"
-      className={cn('flex items-center gap-2 text-sm font-medium leading-none text-foreground', className)}
-      {...props}
-    />
-  );
-}
-
-export function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="skeleton"
-      className={cn('animate-pulse rounded-md bg-muted', className)}
-      {...props}
-    />
-  );
-}
-
-export function Separator({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div role="separator" className={cn('h-px w-full bg-border', className)} {...props} />;
-}

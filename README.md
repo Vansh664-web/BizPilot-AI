@@ -16,26 +16,30 @@ Supabase (Postgres + Auth + Storage) · Google Gemini (server-only) · Tesseract
 ```bash
 cd "/home/vansh/BizPilot AI"
 npm install
-cp .env.example .env      # then fill in the Supabase + Gemini values
-npm run dev               # API :3001, web :5173
+cp client/.env.example client/.env   # VITE_* browser keys
+cp server/.env.example server/.env   # Supabase + Gemini secrets
+npm run dev                          # API :3001, web :5173
 ```
 
-Open http://localhost:5173. The setup screen checks that the API is reachable and which
-integrations are configured.
+Open http://localhost:5173. The app shell runs without keys; the dashboard's setup panel
+reports which integrations are still missing.
 
 ## Environment
 
-| Variable | Exposure | Purpose |
-|---|---|---|
-| `SUPABASE_URL` | server | Supabase project URL |
-| `SUPABASE_ANON_KEY` | server | Token verification only |
-| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Admin queries; bypasses RLS |
-| `VITE_SUPABASE_URL` | browser | Auth client |
-| `VITE_SUPABASE_ANON_KEY` | browser | Auth client (public by design) |
-| `GEMINI_API_KEY` | **server only** | AI features |
-| `DATABASE_URL` | server / CLI | Apply migrations with `psql` |
+Two files, one boundary:
 
-Only `VITE_*` variables reach the browser bundle. Never add `VITE_` to a secret.
+| Variable | File | Exposure | Purpose |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | `client/.env` | browser | Auth client |
+| `VITE_SUPABASE_ANON_KEY` | `client/.env` | browser | Auth client (public by design) |
+| `VITE_API_URL` | `client/.env` | browser | API base; empty uses the dev proxy |
+| `SUPABASE_URL` | `server/.env` | server | Supabase project URL |
+| `SUPABASE_ANON_KEY` | `server/.env` | server | Access-token verification |
+| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | **server only** | Admin queries; bypasses RLS |
+| `GEMINI_API_KEY` | `server/.env` | **server only** | AI features |
+| `DATABASE_URL` | `server/.env` | server / CLI | Apply migrations with `psql` |
+
+Only `VITE_*` variables reach the browser bundle. Never add a `VITE_` prefix to a secret.
 
 ## Database
 
@@ -68,13 +72,15 @@ The binding conventions — security, money/GST formulas, UI tokens, AI guardrai
 ## Build status
 
 - [x] **Phase 0** — workspace scaffold, design tokens, env validation, health check, schema written
-  and verified (see [`docs/verification.md`](./docs/verification.md): totals, COGS, stock, GST,
-  RLS isolation and cancellation reversal all pass)
-- [ ] **Phase 1** — schema + RLS applied, seeded demo business, tenant isolation verified
-- [ ] **Phase 2** — auth, onboarding, app shell, INR formatting
+  and verified against PostgreSQL 18 (see [`docs/verification.md`](./docs/verification.md):
+  totals, COGS, stock, GST, RLS isolation and cancellation reversal all pass)
+- [x] **Phase 1** — React + TypeScript client, Express + TypeScript API, full shadcn/ui component
+  set, per-app env files, responsive AppShell (collapsible sidebar, business switcher, quick
+  transaction menu, user menu), routing for all eight modules
+- [ ] **Phase 2** — apply schema + seed to Supabase, auth, onboarding, live business context
 - [ ] **Phase 3** — products, parties, inventory, stock movements
 - [ ] **Phase 4** — sales invoices, payments, COGS, PDF
 - [ ] **Phase 5** — purchases, expenses, P&L
-- [ ] **Phase 6** — dashboard, reports, Excel/PDF exports
+- [ ] **Phase 6** — dashboard KPIs, reports, Excel/PDF exports
 - [ ] **Phase 7** — Gemini insights, chat, forecast, OCR
 - [ ] **Phase 8** — responsive polish, security review, deploy guide
