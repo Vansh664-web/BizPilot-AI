@@ -7,7 +7,11 @@ import helmet from 'helmet';
 import { env } from './env';
 import { errorHandler, notFound } from './middleware/error';
 import { healthRouter } from './routes/health';
+import { productsRouter } from './routes/products';
+import { stockMovementsRouter } from './routes/stockMovements';
 import { workspaceRouter } from './routes/workspace';
+import { demoRouter } from './routes/demo';
+import { dashboardRouter } from './routes/dashboard';
 
 const app = express();
 
@@ -57,6 +61,10 @@ app.use(
 
 app.use('/api', healthRouter);
 app.use('/api', workspaceRouter);
+app.use('/api', demoRouter);
+app.use('/api', dashboardRouter);
+app.use('/api/products', productsRouter);
+app.use('/api/stock-movements', stockMovementsRouter);
 
 // ---- Production: serve the built SPA from the same origin -------------------
 const clientDist = resolve(__dirname, '../../client/dist');

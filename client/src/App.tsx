@@ -6,6 +6,7 @@ import { LoginPage } from '@/pages/auth/login';
 import { OnboardingPage } from '@/pages/auth/onboarding';
 import { SignupPage } from '@/pages/auth/signup';
 import { DashboardPage } from '@/pages/dashboard';
+import { InventoryPage } from '@/pages/inventory';
 import { LandingPage } from '@/pages/landing';
 import { ModulePlaceholder } from '@/pages/module-placeholder';
 import { NotFoundPage } from '@/pages/not-found';
@@ -38,7 +39,7 @@ export default function App() {
           <Route path="/app" element={<ProtectedApp />}>
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="inventory" element={<ModulePlaceholder moduleKey="inventory" />} />
+            <Route path="inventory" element={<InventoryPage />} />
             <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
             <Route path="finance" element={<ModulePlaceholder moduleKey="finance" />} />
             <Route path="crm" element={<ModulePlaceholder moduleKey="crm" />} />
