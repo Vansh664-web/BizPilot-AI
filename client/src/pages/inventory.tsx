@@ -60,6 +60,86 @@ type StockMovement = {
 
 const UNIT_OPTIONS = ['pcs', 'kg', 'meters', 'rolls', 'boxes'] as const;
 
+type ImportField =
+  | 'name'
+  | 'sku'
+  | 'category'
+  | 'unit'
+  | 'purchase_price'
+  | 'selling_price'
+  | 'gst_rate'
+  | 'min_stock_alert';
+
+type ImportRow = {
+  name: string;
+  sku: string | null;
+  category: string | null;
+  unit: (typeof UNIT_OPTIONS)[number];
+  purchase_price: number;
+  selling_price: number;
+  gst_rate: number;
+  min_stock_alert: number;
+};
+
+type ImportPreviewState = {
+  rawHeaders: string[];
+  rawRows: Array<Record<string, unknown>>;
+};
+
+const IMPORT_FIELDS: Array<{ key: ImportField; label: string }> = [
+  { key: 'name', label: 'Product name' },
+  { key: 'sku', label: 'SKU' },
+  { key: 'category', label: 'Category' },
+  { key: 'unit', label: 'Unit' },
+  { key: 'purchase_price', label: 'Purchase Cost (₹)' },
+  { key: 'selling_price', label: 'Selling Price (₹)' },
+  { key: 'gst_rate', label: 'GST Rate (%)' },
+  { key: 'min_stock_alert', label: 'Min Stock Alert' },
+];
+
+function normalizeHeader(v: string): string {
+  return v.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function detectColumn(headers: string[], candidates: string[]): string | null {
+  for (const c of candidates) {
+    const key = normalizeHeader(c);
+    const found = headers.find((h) => normalizeHeader(h) === key);
+    if (found) return found;
+  }
+  return null;
+}
+
+function autoMapColumns(headers: string[]): Record<ImportField, string | null> {
+  return {
+    name: detectColumn(headers, ['name', 'product name', 'product', 'title', 'item name']),
+    sku: detectColumn(headers, ['sku', 'code', 'product code']),
+    category: detectColumn(headers, ['category', 'group', 'type']),
+    unit: detectColumn(headers, ['unit', 'unit of measure', 'uom']),
+    purchase_price: detectColumn(headers, ['purchase price', 'cost', 'unit cost', 'purchase cost', 'buy price']),
+    selling_price: detectColumn(headers, ['selling price', 'sale price', 'retail price', 'price', 'list price']),
+    gst_rate: detectColumn(headers, ['gst rate', 'gst', 'tax rate', 'rate']),
+    min_stock_alert: detectColumn(headers, ['min stock alert', 'min stock', 'reorder level', 'reorder', 'alert level']),
+  };
+}
+
+function mapImportRow(raw: Record<string, unknown>, mapping: Record<ImportField, string | null>): ImportRow {
+  const get = (f: ImportField) => {
+    const col = mapping[f];
+    return col ? raw[col] : '';
+  };
+  return {
+    name: String(get('name') ?? '').trim(),
+    sku: String(get('sku') ?? '').trim() || null,
+    category: String(get('category') ?? '').trim() || null,
+    unit: (String(get('unit') ?? 'pcs').trim().toLowerCase() || 'pcs') as (typeof UNIT_OPTIONS)[number],
+    purchase_price: Number(get('purchase_price') ?? 0) || 0,
+    selling_price: Number(get('selling_price') ?? 0) || 0,
+    gst_rate: Number(get('gst_rate') ?? 18) || 18,
+    min_stock_alert: Number(get('min_stock_alert') ?? 0) || 0,
+  };
+}
+
 function stockStatus(stock: number, minAlert: number): 'in_stock' | 'low_stock' | 'out_of_stock' {
   if (stock <= 0) return 'out_of_stock';
   if (stock <= minAlert) return 'low_stock';
@@ -83,6 +163,28 @@ export function InventoryPage() {
   const [movementProduct, setMovementProduct] = useState<Product | null>(null);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [movementsLoading, setMovementsLoading] = useState(false);
+
+  const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null);
+
+  async function handleImportProducts(rows: ImportRow[]) {
+    const valid = rows.filter((r) => r.name.trim());
+    if (!valid.length) {
+      toast.error('No valid rows — every import needs a name.');
+      return;
+    }
+    try {
+      const res = await apiFetch<{ data: Product[]; count: number }>('/products/bulk-import', {
+        method: 'POST',
+        body: JSON.stringify({ rows: valid }),
+      });
+      toast.success(`Imported ${res.count} products`);
+      setImportPreview(null);
+      await loadProducts();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Import failed';
+      toast.error('Import failed', { description: msg });
+    }
+  }
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -198,26 +300,13 @@ export function InventoryPage() {
               toast.error('No rows found in file');
               return;
             }
-            const mapped = rows.map((r) => ({
-              name: String(r['name'] ?? r['Name'] ?? r['PRODUCT NAME'] ?? r['Product Name'] ?? '').trim(),
-              sku: String(r['sku'] ?? r['SKU'] ?? '').trim() || null,
-              category: String(r['category'] ?? r['Category'] ?? '').trim() || null,
-              unit: (String(r['unit'] ?? r['Unit'] ?? 'pcs').trim().toLowerCase()) as (typeof UNIT_OPTIONS)[number],
-              purchase_price: Number(r['purchase_price'] ?? r['Purchase Cost'] ?? r['purchase cost'] ?? 0) || 0,
-              selling_price: Number(r['selling_price'] ?? r['Selling Price'] ?? r['selling price'] ?? 0) || 0,
-              gst_rate: Number(r['gst_rate'] ?? r['GST Rate'] ?? 18) || 18,
-              min_stock_alert: Number(r['min_stock_alert'] ?? r['Min Stock'] ?? r['min stock'] ?? 0) || 0,
-            })).filter((r) => r.name && UNIT_OPTIONS.includes(r.unit as (typeof UNIT_OPTIONS)[number])).map((r) => ({ ...r, unit: (UNIT_OPTIONS.includes(r.unit as (typeof UNIT_OPTIONS)[number]) ? r.unit : 'pcs') as (typeof UNIT_OPTIONS)[number] }));
-            if (!mapped.length) {
-              toast.error('No valid rows (name required, unit must be pcs/kg/meters/rolls/boxes)');
-              return;
-            }
-            await apiFetch('/products/bulk-import', {
-              method: 'POST',
-              body: JSON.stringify({ rows: mapped }),
+            const rawHeaders = [...new Set(rows.flatMap((r) => Object.keys(r)))]
+              .filter(Boolean)
+              .sort((a, b) => a.localeCompare(b));
+            setImportPreview({ rawHeaders, rawRows: rows });
+            toast.info(`${rows.length} rows found`, {
+              description: 'Review the column mapping, then import.',
             });
-            toast.success(`Imported ${mapped.length} products`);
-            void loadProducts();
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Import failed';
             toast.error('Import failed', { description: msg });
@@ -376,6 +465,15 @@ export function InventoryPage() {
         product={editingProduct}
         onSaved={() => { void loadProducts(); }}
       />
+
+      {importPreview && (
+        <ImportPreviewDialog
+          rawHeaders={importPreview.rawHeaders}
+          rawRows={importPreview.rawRows}
+          onClose={() => setImportPreview(null)}
+          onImport={handleImportProducts}
+        />
+      )}
 
       {/* Stock Adjustment Modal */}
       <StockAdjustDialog
@@ -630,6 +728,136 @@ function StockAdjustDialog({
             <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save Adjustment'}</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Import preview dialog — column mapping + preview table before importing
+// ---------------------------------------------------------------------------
+
+function ImportPreviewDialog({
+  rawHeaders,
+  rawRows,
+  onClose,
+  onImport,
+}: {
+  rawHeaders: string[];
+  rawRows: Array<Record<string, unknown>>;
+  onClose: () => void;
+  onImport: (rows: ImportRow[]) => Promise<void>;
+}) {
+  const autoMapping = useMemo(() => autoMapColumns(rawHeaders), [rawHeaders]);
+  const [mapping, setMapping] = useState<Record<ImportField, string | null>>(autoMapping);
+  const [rowsToImport, setRowsToImport] = useState<ImportRow[]>(() =>
+    rawRows.map((r) => mapImportRow(r, autoMapping)),
+  );
+  const [importing, setImporting] = useState(false);
+
+  const updateMapping = (field: ImportField, value: string) => {
+    const next = { ...mapping, [field]: value || null };
+    setMapping(next);
+    setRowsToImport(rawRows.map((r) => mapImportRow(r, next)));
+  };
+
+  const validCount = rowsToImport.filter((r) => r.name.trim()).length;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!validCount) {
+      toast.error('No valid rows — every import needs a name.');
+      return;
+    }
+    setImporting(true);
+    try {
+      await onImport(rowsToImport);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Import products</DialogTitle>
+          <DialogDescription>
+            {rawRows.length} rows from your file. Map the columns — a name is required to import.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="rounded-xl border border-border/70 bg-muted/30 p-4">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Column mapping
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {IMPORT_FIELDS.map((field) => (
+                <div key={field.key} className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {field.label}
+                  </Label>
+                  <Select
+                    value={mapping[field.key] ?? 'none'}
+                    onValueChange={(v) => updateMapping(field.key, v)}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Not mapped" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Not mapped</SelectItem>
+                      {rawHeaders.map((h) => (
+                        <SelectItem key={h} value={h}>
+                          {h}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">Preview of the first 5 rows with your mapping:</p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {IMPORT_FIELDS.map((f) => (
+                  <TableHead key={f.key} className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {f.label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rowsToImport.slice(0, 5).map((row, i) => (
+                <TableRow key={i} className="hover:bg-transparent">
+                  <TableCell className="text-[12px]">{row.name || '—'}</TableCell>
+                  <TableCell className="text-[12px]">{row.sku || '—'}</TableCell>
+                  <TableCell className="text-[12px]">{row.category || '—'}</TableCell>
+                  <TableCell className="text-[12px]">{row.unit || '—'}</TableCell>
+                  <TableCell className="text-right text-[12px]">{inr(row.purchase_price)}</TableCell>
+                  <TableCell className="text-right text-[12px]">{inr(row.selling_price)}</TableCell>
+                  <TableCell className="text-right text-[12px]">{row.gst_rate}%</TableCell>
+                  <TableCell className="text-right text-[12px]">{row.min_stock_alert}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <p className="text-[11px] text-muted-foreground">
+            {validCount} of {rawRows.length} rows ready to import.
+          </p>
+        </form>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={importing}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={importing || !validCount} onClick={handleSubmit}>
+            {importing ? 'Importing…' : `Import ${validCount} products`}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
