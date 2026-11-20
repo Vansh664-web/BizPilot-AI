@@ -1,16 +1,18 @@
-import { CircleHelp, LogOut, Settings, UserRound } from 'lucide-react';
+import { CircleHelp, LogOut, User } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
-import { ACTIVE_USER } from '@/lib/app-config';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useAuth } from '@/hooks/use-auth';
+
+function initials(email: string | null): string {
+  if (!email) return 'G';
+  const name = email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '');
+  return name.slice(0, 2).toUpperCase() || 'G';
+}
 
 export function UserMenu() {
+  const { session, signOut } = useAuth();
+  const email = session?.user.email ?? null;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -19,32 +21,25 @@ export function UserMenu() {
           className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-chart-2 text-[11px] font-bold text-primary-foreground outline-none ring-offset-2 ring-offset-background transition-shadow hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/30"
           aria-label="Open account menu"
         >
-          {ACTIVE_USER.initials}
+          {email ? initials(email) : 'G'}
         </button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="font-normal">
-          <span className="block text-[13px] font-semibold text-foreground">{ACTIVE_USER.name}</span>
-          <span className="mt-0.5 block text-[11px] text-muted-foreground">{ACTIVE_USER.email}</span>
+          <span className="block text-[13px] font-semibold text-foreground">
+            {email?.split('@')[0] ?? 'Guest'}
+          </span>
+          <span className="mt-0.5 block text-[11px] text-muted-foreground">{email ?? 'Not signed in'}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() =>
-            toast.info('Profile', { description: 'Sign-in and profile editing arrive in Phase 2.' })
-          }
+          onSelect={() => toast.info('Profile', { description: 'Profile editing ships in Phase 3.' })}
         >
-          <UserRound />
+          <User />
           Your profile
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() =>
-            toast.info('Workspace settings', { description: 'Team roles and preferences arrive in Phase 2.' })
-          }
-        >
-          <Settings />
-          Workspace settings
-        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => toast.info('Help & support', { description: 'Docs and support are coming.' })}
         >
@@ -52,11 +47,7 @@ export function UserMenu() {
           Help & support
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() =>
-            toast.info('Authentication', { description: 'Supabase Auth is wired in Phase 2.' })
-          }
-        >
+        <DropdownMenuItem onSelect={() => void signOut()}>
           <LogOut />
           Sign out
         </DropdownMenuItem>

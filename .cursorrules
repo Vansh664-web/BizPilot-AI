@@ -111,7 +111,7 @@ docs/    schema.sql (source of truth for DB), API notes
 - Soft delete via `is_active` on master data; documents use `status = 'cancelled'`.
 - RLS helper functions: `public.is_business_member(uuid)`, `public.has_business_role(uuid, member_role[])`.
 - All views are created `with (security_invoker = true)` so RLS is not bypassed.
-- Schema changes go into `docs/schema.sql` **and** a new numbered migration section; never edit
+- Schema changes go into `supabase/schema.sql` **and** a new numbered migration section; never edit
   production data by hand.
 
 ---

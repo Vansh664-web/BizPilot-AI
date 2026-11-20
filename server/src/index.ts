@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { env } from './env';
 import { errorHandler, notFound } from './middleware/error';
 import { healthRouter } from './routes/health';
+import { workspaceRouter } from './routes/workspace';
 
 const app = express();
 
@@ -55,6 +56,7 @@ app.use(
 );
 
 app.use('/api', healthRouter);
+app.use('/api', workspaceRouter);
 
 // ---- Production: serve the built SPA from the same origin -------------------
 const clientDist = resolve(__dirname, '../../client/dist');

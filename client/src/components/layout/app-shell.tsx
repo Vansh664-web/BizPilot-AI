@@ -47,7 +47,6 @@ export function AppShell() {
           <SidebarNav onNavigate={() => setMobileOpen(false)} />
           <div className="shrink-0 border-t border-border/70 p-3">
             <SettingsLink onNavigate={() => setMobileOpen(false)} />
-            <p className="mt-2 px-2.5 text-[10.5px] text-muted-foreground">{APP.phase}</p>
           </div>
         </SheetContent>
       </Sheet>

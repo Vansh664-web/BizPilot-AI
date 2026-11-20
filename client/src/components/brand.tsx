@@ -5,7 +5,7 @@ import { APP } from '@/lib/app-config';
 export function Brand({
   compact = false,
   className,
-  linkTo = '/dashboard',
+  linkTo = '/app/dashboard',
 }: {
   compact?: boolean;
   className?: string;

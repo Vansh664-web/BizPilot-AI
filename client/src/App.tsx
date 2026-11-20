@@ -1,28 +1,56 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
 import { Toaster } from '@/components/ui/sonner';
+import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { LoginPage } from '@/pages/auth/login';
+import { OnboardingPage } from '@/pages/auth/onboarding';
+import { SignupPage } from '@/pages/auth/signup';
 import { DashboardPage } from '@/pages/dashboard';
+import { LandingPage } from '@/pages/landing';
 import { ModulePlaceholder } from '@/pages/module-placeholder';
 import { NotFoundPage } from '@/pages/not-found';
+
+/** Every route under /app is authenticated and belongs to a workspace. */
+function ProtectedApp() {
+  const { isLoading, session, businesses } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+        Loading workspace…
+      </div>
+    );
+  }
+  if (!session) return <Navigate to="/login" replace />;
+  if (businesses.length === 0) return <Navigate to="/onboarding" replace />;
+  return <AppShell />;
+}
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/inventory" element={<ModulePlaceholder moduleKey="inventory" />} />
-          <Route path="/sales" element={<ModulePlaceholder moduleKey="sales" />} />
-          <Route path="/finance" element={<ModulePlaceholder moduleKey="finance" />} />
-          <Route path="/crm" element={<ModulePlaceholder moduleKey="crm" />} />
-          <Route path="/ocr" element={<ModulePlaceholder moduleKey="ocr" />} />
-          <Route path="/ai" element={<ModulePlaceholder moduleKey="ai" />} />
-          <Route path="/reports" element={<ModulePlaceholder moduleKey="reports" />} />
-          <Route path="/settings" element={<ModulePlaceholder moduleKey="settings" />} />
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/onboarding" element={<OnboardingPage />} />
+
+          <Route path="/app" element={<ProtectedApp />}>
+            <Route index element={<Navigate to="/app/dashboard" replace />} />
+            <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="inventory" element={<ModulePlaceholder moduleKey="inventory" />} />
+            <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
+            <Route path="finance" element={<ModulePlaceholder moduleKey="finance" />} />
+            <Route path="crm" element={<ModulePlaceholder moduleKey="crm" />} />
+            <Route path="ocr" element={<ModulePlaceholder moduleKey="ocr" />} />
+            <Route path="ai" element={<ModulePlaceholder moduleKey="ai" />} />
+            <Route path="reports" element={<ModulePlaceholder moduleKey="reports" />} />
+            <Route path="settings" element={<ModulePlaceholder moduleKey="settings" />} />
+          </Route>
+
           <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
+        </Routes>
+      </AuthProvider>
       <Toaster />
     </BrowserRouter>
   );

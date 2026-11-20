@@ -1,6 +1,6 @@
-# Schema verification — Phase 0
+# Schema verification — Phases 0 & 2
 
-`docs/schema.sql` was applied and exercised against a throwaway PostgreSQL 18 cluster with
+`supabase/schema.sql` was applied and exercised against a throwaway PostgreSQL 18 cluster with
 stubbed Supabase roles (`anon`, `authenticated`, `service_role`) and `auth.uid()`. The goal was to
 prove the accounting math and tenant isolation before any UI exists.
 
@@ -9,7 +9,7 @@ prove the accounting math and tenant isolation before any UI exists.
 Apply to any Postgres 15+ database that has Supabase's `auth` schema:
 
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
 ```
 
 The file is idempotent — running it twice is safe.
@@ -47,3 +47,19 @@ The file is idempotent — running it twice is safe.
    prices change.
 6. Draft and cancelled documents have zero stock effect.
 7. Committed documents cannot be deleted (they must be cancelled), so ledgers stay auditable.
+
+## Phase 2 — renamed and re-verified on PostgreSQL 18.6
+
+Same file, reconciled to the product's vocabulary. Re-applied to a fresh DB and re-run:
+
+- `parties` → `contacts` (canonical table; enum `party_type` → `contact_type`)
+- `stock_qty` → `products.current_stock`, `reorder_level` → `products.min_stock_alert`
+- `ai_messages` → `ai_chat_history`
+- `businesses.business_type` (`shop`, `wholesaler`, `manufacturer`, `distributor`, `other`) for onboarding
+- `expenses.category` now includes `electricity`, `raw_material`, `other`
+- New read-only views: `public.transactions` (union of `invoices`+`purchases`),
+  `public.transaction_items` (union of `invoice_items`+`purchase_items`)
+- All accounting scenarios above still pass: totals, COGS snapshot, stock moves, GST month, RLS
+  isolation, deletion guards, numbering — verified against PostgreSQL 18.6 (system + temp cluster).
+
+Re-run any time with `psql -v ON_ERROR_STOP=1 -f supabase/schema.sql` — safe to repeat.

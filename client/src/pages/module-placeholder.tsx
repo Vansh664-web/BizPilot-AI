@@ -21,7 +21,7 @@ export function ModulePlaceholder({ moduleKey }: { moduleKey: keyof typeof MODUL
           <>
             <Badge variant="warning">{module.phase}</Badge>
             <Button variant="outline" size="sm" asChild>
-              <Link to="/dashboard">
+              <Link to="/app/dashboard">
                 <ArrowLeft className="size-3.5" />
                 Dashboard
               </Link>

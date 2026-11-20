@@ -1,0 +1,324 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { supabase, type Session } from '@/lib/supabase';
+import { apiFetch, setApiAuth } from '@/lib/api';
+
+export interface BusinessSummary {
+  id: string;
+  name: string;
+  business_type: string;
+  currency: string;
+  gstin?: string | null;
+  state?: string | null;
+  created_at: string;
+}
+
+export interface WorkspaceUser {
+  id: string;
+  email: string | null;
+}
+
+export interface WorkspaceResponse {
+  user: WorkspaceUser;
+  businesses: BusinessSummary[];
+}
+
+export type AuthErrorField = 'form' | 'name' | 'email' | 'password' | 'confirmPassword' | 'gstin';
+
+export interface LoginResult {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  field?: AuthErrorField;
+}
+
+export interface SignupResult {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  field?: AuthErrorField;
+  needsEmailConfirmation?: boolean;
+}
+
+export interface CreateBusinessResult {
+  ok: boolean;
+  id?: string;
+  name?: string;
+  businessType?: string;
+  code?: string;
+  message?: string;
+}
+
+export interface AuthContextValue {
+  isSupabaseConfigured: boolean;
+  isLoading: boolean;
+  session: Session | null;
+  user: WorkspaceUser | null;
+  businesses: BusinessSummary[];
+  activeBusinessId: string | null;
+  activeBusiness: BusinessSummary | null;
+  setActiveBusinessId: (id: string) => void;
+  refreshWorkspace: () => Promise<BusinessSummary[]>;
+  createBusiness: (input: {
+    name: string;
+    businessType: string;
+    gstin?: string;
+    state?: string;
+  }) => Promise<CreateBusinessResult>;
+  signIn: (email: string, password: string) => Promise<LoginResult>;
+  signUp: (args: { name: string; email: string; password: string }) => Promise<SignupResult>;
+  signOut: () => Promise<void>;
+}
+
+const ACTIVE_BUSINESS_KEY = 'bizpilot:active-business';
+
+function readStoredBusinessId(): string | null {
+  try {
+    return window.localStorage.getItem(ACTIVE_BUSINESS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredBusinessId(id: string | null): void {
+  try {
+    if (id) window.localStorage.setItem(ACTIVE_BUSINESS_KEY, id);
+    else window.localStorage.removeItem(ACTIVE_BUSINESS_KEY);
+  } catch {
+    // Storage unavailable in some contexts; the UI still works with session-default.
+  }
+}
+
+function mapError(error: { code?: string; message?: string; hint?: string }, fallback: string) {
+  const code = error.code;
+  const message = error.message ?? fallback;
+  if (!code) {
+    return { code: 'AUTH_FAILED', message };
+  }
+  return { code, message };
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [isLoading, setLoading] = useState(true);
+  const [businesses, setBusinesses] = useState<BusinessSummary[]>([]);
+  const [activeBusinessId, setActiveBusinessIdState] = useState<string | null>(readStoredBusinessId);
+
+  const refreshWorkspace = useCallback(async (): Promise<BusinessSummary[]> => {
+    setLoading(true);
+    const supabaseSession = (await supabase?.auth.getSession().catch(() => null))?.data.session ?? null;
+    setSession(supabaseSession);
+    if (supabaseSession) {
+      try {
+        const workspace = await apiFetch<WorkspaceResponse>('/me');
+        setBusinesses(workspace.businesses);
+      } catch {
+        setBusinesses([]);
+      }
+    } else {
+      setBusinesses([]);
+    }
+    setLoading(false);
+    return businesses;
+  }, [businesses]);
+
+  // Keep the module-level API client (Authorization + x-business-id) in sync.
+  useEffect(() => {
+    setApiAuth({ accessToken: session?.access_token ?? null, businessId: activeBusinessId });
+  }, [session, activeBusinessId]);
+
+  // Restore the session on mount and follow every auth state change.
+  useEffect(() => {
+    void refreshWorkspace();
+    let unsubscribe: (() => void) | undefined;
+    if (supabase) {
+      const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+        setSession(nextSession);
+        void refreshWorkspace();
+      });
+      unsubscribe = data.subscription.unsubscribe;
+    }
+    return () => unsubscribe?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-sync active business choice whenever the list loads.
+  useEffect(() => {
+    if (businesses.length > 0) {
+      if (activeBusinessId && businesses.some((b) => b.id === activeBusinessId)) {
+        writeStoredBusinessId(activeBusinessId);
+      } else {
+        setActiveBusinessIdState(businesses[0].id);
+      }
+    }
+  }, [businesses, activeBusinessId]);
+
+  const setActiveBusinessId = useCallback((id: string) => {
+    if (!id) return;
+    setActiveBusinessIdState(id);
+    writeStoredBusinessId(id);
+  }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<LoginResult> => {
+      if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        const mapped = mapError(error, 'Something went wrong. Please try again.');
+        if (mapped.code === 'invalid_credentials' || mapped.code === 'INVALID_CREDENTIALS') {
+          return {
+            ok: false,
+            code: mapped.code,
+            message: 'The email or password you entered is incorrect.',
+            field: 'form',
+          };
+        }
+        return { ok: false, code: mapped.code, message: mapped.message, field: 'form' };
+      }
+      await refreshWorkspace();
+      void data.user;
+      return { ok: true };
+    },
+    [refreshWorkspace],
+  );
+
+  const signUp = useCallback(
+    async (args: { name: string; email: string; password: string }): Promise<SignupResult> => {
+      if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
+      const { data, error } = await supabase.auth.signUp({
+        email: args.email,
+        password: args.password,
+        options: { data: { full_name: args.name } },
+      });
+      if (error) {
+        const mapped = mapError(error, 'Could not create your account.');
+        if (mapped.code === 'user_already_exists' || mapped.code === 'USER_EXISTS') {
+          return {
+            ok: false,
+            code: mapped.code,
+            message: 'An account with this email already exists. Sign in instead.',
+            field: 'email',
+          };
+        }
+        if (mapped.code === 'password_weak' || mapped.code === 'PASSWORD_WEAK') {
+          return {
+            ok: false,
+            code: mapped.code,
+            message: 'Your password is too easy to guess. Use at least 8 characters.',
+            field: 'password',
+          };
+        }
+        return { ok: false, code: mapped.code, message: mapped.message, field: 'form' };
+      }
+      await refreshWorkspace();
+      return { ok: true, needsEmailConfirmation: !data.session };
+    },
+    [refreshWorkspace],
+  );
+
+  const createBusiness = useCallback(
+    async (input: {
+      name: string;
+      businessType: string;
+      gstin?: string;
+      state?: string;
+    }): Promise<CreateBusinessResult> => {
+      try {
+        const created = await apiFetch<{ id: string; name: string; businessType: string }>(
+          '/businesses',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: input.name,
+              businessType: input.businessType,
+              gstin: input.gstin || undefined,
+              state: input.state || undefined,
+            }),
+          },
+        );
+        setBusinesses((list) =>
+          list.some((b) => b.id === created.id)
+            ? list
+            : [
+                ...list,
+                {
+                  id: created.id,
+                  name: created.name,
+                  business_type: created.businessType,
+                  currency: 'INR',
+                  gstin: undefined,
+                  state: undefined,
+                  created_at: new Date().toISOString(),
+                },
+              ],
+        );
+        return { ok: true, id: created.id, name: created.name, businessType: created.businessType };
+      } catch (error) {
+        const e = error as { code: string; message: string };
+        return { ok: false, code: e.code, message: e.message };
+      }
+    },
+    [],
+  );
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut().catch(() => null);
+    setSession(null);
+    setBusinesses([]);
+    writeStoredBusinessId(null);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      isSupabaseConfigured: Boolean(supabase),
+      isLoading,
+      session,
+      user: session ? { id: session.user.id, email: session.user.email ?? null } : null,
+      businesses,
+      activeBusinessId: businesses.length ? activeBusinessId : null,
+      activeBusiness:
+        businesses.find((b) => b.id === activeBusinessId) ?? (businesses[0] ?? null),
+      setActiveBusinessId,
+      refreshWorkspace,
+      createBusiness,
+      signIn,
+      signUp,
+      signOut,
+    }),
+    [
+      isLoading,
+      session,
+      businesses,
+      activeBusinessId,
+      setActiveBusinessId,
+      refreshWorkspace,
+      createBusiness,
+      signIn,
+      signUp,
+      signOut,
+    ],
+  );
+
+  return (
+    <AuthContext.Provider value={value}>
+      {isLoading ? null : children}
+    </AuthContext.Provider>
+  );
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+  return context;
+}

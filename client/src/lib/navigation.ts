@@ -30,7 +30,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'Dashboard',
-        href: '/dashboard',
+        href: '/app/dashboard',
         icon: LayoutDashboard,
         description: 'Cash, stock, margin and receivables at a glance.',
         phase: 'Phase 6',
@@ -42,21 +42,21 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'Inventory',
-        href: '/inventory',
+        href: '/app/inventory',
         icon: Package,
         description: 'Products, stock levels, movements and valuations.',
         phase: 'Phase 3',
       },
       {
         label: 'Sales & Purchases',
-        href: '/sales',
+        href: '/app/sales',
         icon: ShoppingCart,
         description: 'GST invoices, purchase bills and supplier ledgers.',
         phase: 'Phase 4',
       },
       {
         label: 'Smart OCR',
-        href: '/ocr',
+        href: '/app/ocr',
         icon: ScanText,
         description: 'Scan a bill with Tesseract and turn it into a draft entry.',
         phase: 'Phase 7',
@@ -68,14 +68,14 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'Finance & Expenses',
-        href: '/finance',
+        href: '/app/finance',
         icon: Wallet,
         description: 'Expenses, overheads and the monthly P&L.',
         phase: 'Phase 5',
       },
       {
         label: 'CRM & Payments',
-        href: '/crm',
+        href: '/app/crm',
         icon: Users,
         description: 'Customers, suppliers, udhaar and collection reminders.',
         phase: 'Phase 5',
@@ -87,14 +87,14 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'BizPilot AI',
-        href: '/ai',
+        href: '/app/ai',
         icon: Sparkles,
         description: 'Insights, forecasting and a chat that reads your numbers.',
         phase: 'Phase 7',
       },
       {
         label: 'Reports',
-        href: '/reports',
+        href: '/app/reports',
         icon: BarChart3,
         description: 'Profitability, GST, ageing and exportable registers.',
         phase: 'Phase 6',
@@ -105,7 +105,7 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const SETTINGS_ITEM: NavItem = {
   label: 'Settings',
-  href: '/settings',
+  href: '/app/settings',
   icon: Settings,
   description: 'Business profile, team roles, tax and AI preferences.',
   phase: 'Phase 2',

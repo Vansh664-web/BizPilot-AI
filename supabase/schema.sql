@@ -18,7 +18,7 @@
 --   * GST is pass-through; revenue = taxable value after discount, ex-GST.
 --   * COGS uses unit_cost snapshotted on each sale line (moving average cost).
 --   * Document totals round to the rupee; the delta is round_off.
---   * Stock is the sum of signed stock_movements; products.stock_qty is a cache.
+--   * Stock is the sum of signed stock_movements; products.current_stock is a cache.
 -- ============================================================================
 
 begin;
@@ -34,7 +34,7 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
-  create type public.party_type as enum ('customer', 'supplier', 'both');
+  create type public.contact_type as enum ('customer', 'supplier', 'both');
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -59,7 +59,8 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   create type public.expense_category as enum (
-    'rent', 'salary', 'freight', 'utilities', 'packaging', 'marketing', 'transport', 'misc'
+    'rent', 'salary', 'freight', 'utilities', 'packaging', 'marketing', 'transport', 'misc',
+    'electricity', 'raw_material', 'other'
   );
 exception when duplicate_object then null; end $$;
 
@@ -92,6 +93,8 @@ create table if not exists public.businesses (
   state text,
   pincode text,
   logo_url text,
+  business_type text not null default 'shop'
+    check (business_type in ('shop', 'wholesaler', 'manufacturer', 'distributor', 'other')),
   currency text not null default 'INR',
   fiscal_year_start_month smallint not null default 4
     check (fiscal_year_start_month between 1 and 12),
@@ -126,10 +129,10 @@ create table if not exists public.business_members (
   unique (business_id, user_id)
 );
 
-create table if not exists public.parties (
+create table if not exists public.contacts (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
-  type public.party_type not null default 'customer',
+  type public.contact_type not null default 'customer',
   name text not null,
   contact_person text,
   phone text,
@@ -159,8 +162,8 @@ create table if not exists public.products (
   selling_price numeric(14, 2) not null default 0 check (selling_price >= 0),
   gst_rate numeric(5, 2) not null default 18
     check (gst_rate >= 0 and gst_rate <= 28),
-  reorder_level numeric(14, 3) not null default 0 check (reorder_level >= 0),
-  stock_qty numeric(14, 3) not null default 0,
+  min_stock_alert numeric(14, 3) not null default 0 check (min_stock_alert >= 0),
+  current_stock numeric(14, 3) not null default 0,
   avg_cost numeric(14, 4) not null default 0 check (avg_cost >= 0),
   image_url text,
   is_active boolean not null default true,
@@ -187,7 +190,7 @@ create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
   invoice_no text not null,
-  party_id uuid not null references public.parties (id) on delete restrict,
+  contact_id uuid not null references public.contacts (id) on delete restrict,
   date date not null default current_date,
   due_date date,
   status public.document_status not null default 'draft',
@@ -239,7 +242,7 @@ create table if not exists public.purchases (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
   bill_no text,
-  supplier_id uuid not null references public.parties (id) on delete restrict,
+  contact_id uuid not null references public.contacts (id) on delete restrict,
   date date not null default current_date,
   due_date date,
   status public.document_status not null default 'draft',
@@ -292,7 +295,7 @@ create table if not exists public.payments (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
   kind public.payment_kind not null,
-  party_id uuid not null references public.parties (id) on delete restrict,
+  contact_id uuid not null references public.contacts (id) on delete restrict,
   invoice_id uuid references public.invoices (id) on delete restrict,
   purchase_id uuid references public.purchases (id) on delete restrict,
   amount numeric(14, 2) not null check (amount <> 0),
@@ -340,7 +343,7 @@ create table if not exists public.ai_insights (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.ai_messages (
+create table if not exists public.ai_chat_history (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
   user_id uuid references auth.users (id) on delete set null,
@@ -377,13 +380,13 @@ exception when duplicate_table then null; end $$;
 
 do $$ begin
   create unique index if not exists purchases_business_supplier_bill_key
-    on public.purchases (business_id, supplier_id, bill_no)
+    on public.purchases (business_id, contact_id, bill_no)
     where bill_no is not null and bill_no <> '';
 exception when duplicate_table then null; end $$;
 
 do $$ begin
-  create unique index if not exists parties_business_gstin_key
-    on public.parties (business_id, gstin) where gstin is not null and gstin <> '';
+  create unique index if not exists contacts_business_gstin_key
+    on public.contacts (business_id, gstin) where gstin is not null and gstin <> '';
 exception when duplicate_table then null; end $$;
 
 -- ============================================================================
@@ -393,12 +396,12 @@ exception when duplicate_table then null; end $$;
 create index if not exists business_members_user_idx on public.business_members (user_id);
 create index if not exists business_members_business_idx on public.business_members (business_id);
 
-create index if not exists parties_business_type_idx on public.parties (business_id, type);
-create index if not exists parties_business_name_idx on public.parties (business_id, lower(name));
+create index if not exists contacts_business_type_idx on public.contacts (business_id, type);
+create index if not exists contacts_business_name_idx on public.contacts (business_id, lower(name));
 
 create index if not exists products_business_active_idx on public.products (business_id, is_active);
 create index if not exists products_business_name_idx on public.products (business_id, lower(name));
-create index if not exists products_low_stock_idx on public.products (business_id, stock_qty)
+create index if not exists products_low_stock_idx on public.products (business_id, current_stock)
   where is_active;
 
 create index if not exists stock_movements_product_idx
@@ -409,7 +412,7 @@ create index if not exists stock_movements_created_idx
   on public.stock_movements (business_id, created_at desc);
 
 create index if not exists invoices_business_date_idx on public.invoices (business_id, date desc);
-create index if not exists invoices_business_party_idx on public.invoices (business_id, party_id);
+create index if not exists invoices_business_contact_idx on public.invoices (business_id, contact_id);
 create index if not exists invoices_business_status_idx on public.invoices (business_id, status);
 create index if not exists invoices_open_idx on public.invoices (business_id, due_date)
   where balance > 0 and status not in ('draft', 'cancelled');
@@ -418,7 +421,7 @@ create index if not exists invoice_items_invoice_idx on public.invoice_items (in
 create index if not exists invoice_items_product_idx on public.invoice_items (business_id, product_id);
 
 create index if not exists purchases_business_date_idx on public.purchases (business_id, date desc);
-create index if not exists purchases_business_supplier_idx on public.purchases (business_id, supplier_id);
+create index if not exists purchases_business_contact_idx on public.purchases (business_id, contact_id);
 create index if not exists purchases_business_status_idx on public.purchases (business_id, status);
 create index if not exists purchases_open_idx on public.purchases (business_id, due_date)
   where balance > 0 and status not in ('draft', 'cancelled');
@@ -426,7 +429,7 @@ create index if not exists purchases_open_idx on public.purchases (business_id, 
 create index if not exists purchase_items_purchase_idx on public.purchase_items (purchase_id);
 create index if not exists purchase_items_product_idx on public.purchase_items (business_id, product_id);
 
-create index if not exists payments_business_party_idx on public.payments (business_id, party_id);
+create index if not exists payments_business_contact_idx on public.payments (business_id, contact_id);
 create index if not exists payments_business_date_idx on public.payments (business_id, paid_on desc);
 create index if not exists payments_invoice_idx on public.payments (invoice_id);
 create index if not exists payments_purchase_idx on public.payments (purchase_id);
@@ -435,7 +438,7 @@ create index if not exists expenses_business_date_idx on public.expenses (busine
 create index if not exists expenses_business_category_idx on public.expenses (business_id, category);
 
 create index if not exists ai_insights_business_idx on public.ai_insights (business_id, created_at desc);
-create index if not exists ai_messages_business_idx on public.ai_messages (business_id, created_at desc);
+create index if not exists ai_chat_history_business_idx on public.ai_chat_history (business_id, created_at desc);
 create index if not exists audit_log_business_idx on public.audit_log (business_id, created_at desc);
 
 -- ============================================================================
@@ -507,7 +510,7 @@ declare
   t text;
 begin
   foreach t in array array[
-    'businesses', 'profiles', 'business_members', 'parties', 'products',
+    'businesses', 'profiles', 'business_members', 'contacts', 'products',
     'invoices', 'purchases', 'expenses'
   ]
   loop
@@ -534,7 +537,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['stock_movements', 'payments', 'ai_messages', 'audit_log']
+  foreach t in array array['stock_movements', 'payments', 'ai_chat_history', 'audit_log']
   loop
     execute format('drop trigger if exists trg_%s_append_only on public.%I', t, t);
     execute format(
@@ -546,7 +549,7 @@ begin
 end $$;
 
 -- ============================================================================
--- 6. Stock: movements are the truth, products.stock_qty/avg_cost are caches
+-- 6. Stock: movements are the truth, products.current_stock/avg_cost are caches
 -- ============================================================================
 
 create or replace function public.fn_apply_stock_movement()
@@ -559,7 +562,7 @@ declare
   v_stock numeric(14, 3);
   v_avg numeric(14, 4);
 begin
-  select stock_qty, avg_cost
+  select current_stock, avg_cost
     into v_stock, v_avg
   from public.products
   where id = new.product_id
@@ -584,7 +587,7 @@ begin
   end if;
 
   update public.products
-     set stock_qty = round(v_stock + new.qty, 3),
+     set current_stock = round(v_stock + new.qty, 3),
          avg_cost = v_avg,
          updated_at = now()
    where id = new.product_id;
@@ -1169,7 +1172,7 @@ $$;
 create or replace view public.v_party_balances
 with (security_invoker = true) as
 select
-  p.id as party_id,
+  p.id as contact_id,
   p.business_id,
   p.name,
   p.type,
@@ -1178,25 +1181,25 @@ select
   coalesce(inv.outstanding, 0) as receivable,
   coalesce(pur.outstanding, 0) as payable,
   coalesce(inv.outstanding, 0) - coalesce(pur.outstanding, 0) as net_balance
-from public.parties p
+from public.contacts p
 left join (
-  select party_id, sum(balance) as outstanding
+  select contact_id, sum(balance) as outstanding
   from public.invoices
   where status not in ('draft', 'cancelled')
-  group by party_id
-) inv on inv.party_id = p.id
+  group by contact_id
+) inv on inv.contact_id = p.id
 left join (
-  select supplier_id, sum(balance) as outstanding
+  select contact_id, sum(balance) as outstanding
   from public.purchases
   where status not in ('draft', 'cancelled')
-  group by supplier_id
-) pur on pur.supplier_id = p.id;
+  group by contact_id
+) pur on pur.contact_id = p.id;
 
 create or replace view public.v_receivables_aging
 with (security_invoker = true) as
 select
   i.business_id,
-  i.party_id,
+  i.contact_id,
   p.name as party_name,
   p.phone,
   count(*) as open_invoices,
@@ -1207,10 +1210,10 @@ select
   sum(case when current_date - i.due_date between 61 and 90 then i.balance else 0 end) as days_61_90,
   sum(case when current_date - i.due_date > 90 then i.balance else 0 end) as days_90_plus
 from public.invoices i
-join public.parties p on p.id = i.party_id
+join public.contacts p on p.id = i.contact_id
 where i.status not in ('draft', 'cancelled')
   and i.balance > 0
-group by i.business_id, i.party_id, p.name, p.phone;
+group by i.business_id, i.contact_id, p.name, p.phone;
 
 create or replace view public.v_invoice_profit
 with (security_invoker = true) as
@@ -1219,7 +1222,7 @@ select
   i.business_id,
   i.invoice_no,
   i.date,
-  i.party_id,
+  i.contact_id,
   i.status,
   coalesce(sum(ii.taxable_value), 0) as net_sales,
   coalesce(sum(ii.qty * ii.unit_cost), 0) as cogs,
@@ -1232,7 +1235,7 @@ select
   end as margin_pct
 from public.invoices i
 left join public.invoice_items ii on ii.invoice_id = i.id
-group by i.id, i.business_id, i.invoice_no, i.date, i.party_id, i.status;
+group by i.id, i.business_id, i.invoice_no, i.date, i.contact_id, i.status;
 
 create or replace view public.v_product_margins
 with (security_invoker = true) as
@@ -1255,7 +1258,7 @@ select
   p.name,
   p.sku,
   p.category,
-  p.stock_qty,
+  p.current_stock,
   p.avg_cost,
   coalesce(s.units_sold, 0) as units_sold,
   coalesce(s.revenue, 0) as revenue,
@@ -1277,18 +1280,18 @@ select
   p.name,
   p.sku,
   p.unit,
-  p.stock_qty,
-  p.reorder_level,
+  p.current_stock,
+  p.min_stock_alert,
   p.avg_cost,
-  round(p.stock_qty * p.avg_cost, 2) as stock_value,
+  round(p.current_stock * p.avg_cost, 2) as stock_value,
   case
-    when p.stock_qty <= 0 then 'out_of_stock'
-    when p.stock_qty <= p.reorder_level then 'low'
+    when p.current_stock <= 0 then 'out_of_stock'
+    when p.current_stock <= p.min_stock_alert then 'low'
     else 'ok'
   end as stock_status
 from public.products p
 where p.is_active
-  and p.stock_qty <= p.reorder_level;
+  and p.current_stock <= p.min_stock_alert;
 
 create or replace view public.v_monthly_profit
 with (security_invoker = true) as
@@ -1343,7 +1346,7 @@ select business_id, month, 'input'::text as kind, cgst, sgst, igst, tax from inp
 alter table public.businesses enable row level security;
 alter table public.profiles enable row level security;
 alter table public.business_members enable row level security;
-alter table public.parties enable row level security;
+alter table public.contacts enable row level security;
 alter table public.products enable row level security;
 alter table public.stock_movements enable row level security;
 alter table public.invoices enable row level security;
@@ -1353,7 +1356,7 @@ alter table public.purchase_items enable row level security;
 alter table public.payments enable row level security;
 alter table public.expenses enable row level security;
 alter table public.ai_insights enable row level security;
-alter table public.ai_messages enable row level security;
+alter table public.ai_chat_history enable row level security;
 alter table public.audit_log enable row level security;
 alter table public.document_sequences enable row level security;
 
@@ -1418,13 +1421,13 @@ create policy business_members_delete on public.business_members
   for delete to authenticated
   using (public.has_business_role(business_id, array['owner', 'admin']::public.member_role[]));
 
--- masters: parties, products -------------------------------------------------
-drop policy if exists parties_select on public.parties;
-create policy parties_select on public.parties
+-- masters: contacts, products -------------------------------------------------
+drop policy if exists contacts_select on public.contacts;
+create policy contacts_select on public.contacts
   for select to authenticated using (public.is_business_member(business_id));
 
-drop policy if exists parties_write on public.parties;
-create policy parties_write on public.parties
+drop policy if exists contacts_write on public.contacts;
+create policy contacts_write on public.contacts
   for all to authenticated
   using (public.has_business_role(business_id, array['owner', 'admin', 'accountant']::public.member_role[]))
   with check (public.has_business_role(business_id, array['owner', 'admin', 'accountant']::public.member_role[]));
@@ -1527,8 +1530,8 @@ drop policy if exists ai_insights_select on public.ai_insights;
 create policy ai_insights_select on public.ai_insights
   for select to authenticated using (public.is_business_member(business_id));
 
-drop policy if exists ai_messages_select on public.ai_messages;
-create policy ai_messages_select on public.ai_messages
+drop policy if exists ai_chat_history_select on public.ai_chat_history;
+create policy ai_chat_history_select on public.ai_chat_history
   for select to authenticated using (public.is_business_member(business_id));
 
 drop policy if exists audit_log_select on public.audit_log;
@@ -1648,3 +1651,81 @@ commit;
 -- ============================================================================
 -- Done. Next: docs/seed.sql (demo business) and the API layer.
 -- ============================================================================
+
+-- ============================================================================
+-- 7b. Compatibility views (spec aliases) -------------------------------------
+-- Thin read-only views over the canonical tables so the product surfaces the
+-- names from the spec: contacts/transactions/transaction_items.
+-- ============================================================================
+
+create or replace view public.transactions
+with (security_invoker = true)
+as
+select
+  i.id,
+  i.business_id,
+  i.contact_id,
+  'sale'::text as type,
+  i.invoice_no as invoice_number,
+  i.subtotal,
+  0::numeric(14, 2) as transport_cost,
+  i.discount_total as discount,
+  i.total as total_amount,
+  i.amount_paid as paid_amount,
+  case i.status
+    when 'paid' then 'paid'
+    when 'partial' then 'partial'
+    else 'pending'
+  end as payment_status,
+  i.date as transaction_date,
+  i.notes,
+  i.created_at
+from public.invoices i
+union all
+select
+  p.id,
+  p.business_id,
+  p.contact_id,
+  'purchase'::text as type,
+  p.bill_no as invoice_number,
+  p.subtotal,
+  (p.freight_inward + coalesce(p.other_charges, 0)) as transport_cost,
+  p.discount_total as discount,
+  p.total as total_amount,
+  p.amount_paid as paid_amount,
+  case p.status
+    when 'paid' then 'paid'
+    when 'partial' then 'partial'
+    else 'pending'
+  end as payment_status,
+  p.date as transaction_date,
+  p.notes,
+  p.created_at
+from public.purchases p;
+
+create or replace view public.transaction_items
+with (security_invoker = true)
+as
+select
+  ii.id,
+  ii.business_id,
+  ii.invoice_id as transaction_id,
+  ii.product_id,
+  ii.description,
+  ii.qty as quantity,
+  ii.rate as unit_price,
+  ii.unit_cost as cost_price_at_time,
+  ii.line_total as total_price
+from public.invoice_items ii
+union all
+select
+  pi.id,
+  pi.business_id,
+  pi.purchase_id as transaction_id,
+  pi.product_id,
+  pi.description,
+  pi.qty as quantity,
+  pi.rate as unit_price,
+  pi.landed_unit_cost as cost_price_at_time,
+  pi.line_total as total_price
+from public.purchase_items pi;

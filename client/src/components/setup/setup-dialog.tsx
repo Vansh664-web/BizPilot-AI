@@ -133,7 +133,7 @@ DATABASE_URL="postgresql://...:5432/postgres"`}</code>
           <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-              Apply <code className="text-foreground">docs/schema.sql</code>, then restart the API.
+              Apply <code className="text-foreground">supabase/schema.sql</code>, then restart the API.
               Re-run the checks to confirm all three services are live.
             </p>
           </div>

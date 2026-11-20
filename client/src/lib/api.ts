@@ -12,6 +12,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Session token + active business, refreshed by the AuthProvider. */
+let accessToken: string | null = null;
+let activeBusinessId: string | null = null;
+
+export function setApiAuth(options: { accessToken: string | null; businessId: string | null }): void {
+  accessToken = options.accessToken;
+  activeBusinessId = options.businessId;
+}
+
 /**
  * Thin fetch wrapper for the Express API. In dev, VITE_API_URL is usually empty
  * and Vite proxies /api to the server, so relative URLs just work.
@@ -25,6 +34,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       ...init,
       headers: {
         Accept: 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(activeBusinessId ? { 'x-business-id': activeBusinessId } : {}),
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...init.headers,
       },

@@ -43,14 +43,19 @@ Only `VITE_*` variables reach the browser bundle. Never add a `VITE_` prefix to 
 
 ## Database
 
-`docs/schema.sql` is the source of truth: tables, RLS policies, views, triggers, storage buckets.
-Apply it once to a fresh Supabase project:
+`supabase/schema.sql` is the source of truth: 16 tables, RLS policies, views, triggers, storage buckets.
+It is idempotent — run it twice and it's safe. Apply it once to a fresh Supabase project:
 
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
 ```
 
 or paste the file into the Supabase SQL editor.
+
+Spec-name compat: where the spec used `contacts` / `transactions` / `transaction_items`,
+the canonical tables are `parties`→`contacts` and `invoices`/`purchases` (+ items). Views
+`public.transactions` and `public.transaction_items` present those names; inserts continue
+through `invoices`/`purchases` (the accounting model needs separate sale/purchase tax rules).
 
 ## Scripts
 
@@ -62,7 +67,6 @@ or paste the file into the Supabase SQL editor.
 | `npm run typecheck` | TypeScript checks in both workspaces |
 | `npm run build` | Compile server, build client |
 | `npm start` | Run the built server (serves `client/dist` if present) |
-| `npm run seed` | Load the demo business (requires Supabase env) |
 
 ## Project rules
 
@@ -77,7 +81,10 @@ The binding conventions — security, money/GST formulas, UI tokens, AI guardrai
 - [x] **Phase 1** — React + TypeScript client, Express + TypeScript API, full shadcn/ui component
   set, per-app env files, responsive AppShell (collapsible sidebar, business switcher, quick
   transaction menu, user menu), routing for all eight modules
-- [ ] **Phase 2** — apply schema + seed to Supabase, auth, onboarding, live business context
+- [x] **Phase 2 (client)** — Supabase client config, Login/Signup/Onboarding pages, `/app/*`
+  protected routes, business creation endpoint
+- [ ] **Phase 2 (database)** — apply `supabase/schema.sql` to Supabase, then create a second user
+  and verify tenant isolation
 - [ ] **Phase 3** — products, parties, inventory, stock movements
 - [ ] **Phase 4** — sales invoices, payments, COGS, PDF
 - [ ] **Phase 5** — purchases, expenses, P&L
