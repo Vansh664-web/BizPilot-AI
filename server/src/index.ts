@@ -1,0 +1,85 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import cors from 'cors';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import { env } from './env';
+import { errorHandler, notFound } from './middleware/error';
+import { healthRouter } from './routes/health';
+
+const app = express();
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // SPA is served by Vite/static hosting; set CSP at the edge.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  }),
+);
+
+const allowedOrigins = env.CLIENT_ORIGIN.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} is not allowed by CORS`));
+    },
+    credentials: true,
+  }),
+);
+
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+app.use(
+  '/api',
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 600,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: (req) => req.path === '/health',
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' },
+    },
+  }),
+);
+
+app.use('/api', healthRouter);
+
+// ---- Production: serve the built SPA from the same origin -------------------
+const clientDist = resolve(__dirname, '../../client/dist');
+if (existsSync(clientDist)) {
+  app.use(express.static(clientDist, { maxAge: '1h', index: false }));
+  app.get(/^(?!\/api).*/, (_req, res) => {
+    res.sendFile(resolve(clientDist, 'index.html'));
+  });
+}
+
+app.use(notFound);
+app.use(errorHandler);
+
+const server = app.listen(env.PORT, () => {
+  console.log(`[api] ${env.APP_NAME} listening on http://localhost:${env.PORT}`);
+  console.log(`[api] env=${env.NODE_ENV} origins=${allowedOrigins.join(', ')}`);
+});
+
+function shutdown(signal: string): void {
+  console.log(`[api] ${signal} received, shutting down`);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+export { app };

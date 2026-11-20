@@ -1,0 +1,185 @@
+# BizPilot AI — Cursor / AI Agent Rules
+
+> **Product:** BizPilot AI — "Your Business. Your Data. Your AI Growth Partner."
+> A multi-tenant SaaS for Indian wholesalers, distributors, small manufacturers, and shop owners:
+> sales, purchases, inventory, payments, expenses, GST, profitability, and Gemini-powered insights.
+
+These rules are binding. If a request conflicts with them, flag the conflict instead of silently ignoring it.
+
+---
+
+## 1. Stack (locked)
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19 + TypeScript, Vite, Tailwind CSS v4, shadcn/ui, Lucide React, Recharts |
+| Backend | Node.js + Express 5 + TypeScript (`server/`) |
+| Database / Auth / Storage | Supabase (PostgreSQL, Supabase Auth, Storage) |
+| AI | Google Gemini via `@google/genai` — **server side only** |
+| Utilities | Tesseract.js (OCR), jsPDF (PDF), SheetJS `xlsx` (Excel) |
+
+Do not introduce Redux, Prisma, Next.js, tRPC, GraphQL, or a second database without explicit approval.
+
+### Commands
+
+```bash
+npm install                 # install all workspaces
+npm run dev                 # API :3001 + web :5173 together
+npm run dev:server          # API only
+npm run dev:client          # web only
+npm run typecheck           # both workspaces
+npm run build               # server tsc + client vite build
+```
+
+Always quote paths: the repository root is `BizPilot AI` (contains a space).
+
+---
+
+## 2. Security — non-negotiable
+
+1. **`SUPABASE_SERVICE_ROLE_KEY` never leaves `server/`.** It may only be read in `server/src/env.ts`
+   and used by `server/src/lib/supabaseAdmin.ts`.
+2. **`GEMINI_API_KEY` never leaves `server/`.** No `VITE_` prefix, no client fetch to Google.
+3. Client code uses **only** `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`.
+4. Every table holding business data has `business_id` + RLS enabled. Policies scope to
+   `public.is_business_member(business_id)`; writes additionally check roles.
+5. Never trust client-supplied money. Recompute line totals, tax, invoice totals, stock effects,
+   and COGS **on the server**; the DB functions (`fn_recalc_invoice`, `fn_apply_stock_movement`)
+   are the second line of defence.
+6. Every API route (except `/api/health`) requires a verified Supabase JWT and a verified membership
+   in the requested business. `business_id` comes from the token + membership check, never blindly
+   from the body.
+7. Validate every request body/query with zod. Reject unknown fields.
+8. Rate-limit `/api/*`; stricter limits on `/api/ai/*`.
+9. Append-only tables: `stock_movements`, `payments`, `audit_log`, `ai_messages`. Never UPDATE/DELETE
+   them from application code — reverse with a compensating row.
+10. Storage objects live under `{business_id}/...`; access is checked by the path prefix.
+11. Do not log secrets, JWTs, or full request bodies containing personal data.
+
+---
+
+## 3. Money, tax, and accounting rules
+
+- Storage: PostgreSQL `numeric(14,2)` for money, `numeric(14,3)` for quantities,
+  `numeric(14,4)` for unit costs. **Never** use floats for money.
+- All display goes through `client/src/lib/format.ts`:
+  - `inr(125000)` → `₹1,25,000` (`Intl.NumberFormat('en-IN')`)
+  - `inrCompact(1250000)` → `₹12.5L`, `inrCompact(12500000)` → `₹1.25Cr`
+- **GST is pass-through**, never revenue and never an expense.
+- `net sales` = Σ line `taxable_value` (after discount, excluding GST).
+- `COGS` = Σ `qty × unit_cost`, where `unit_cost` is the **moving weighted-average cost snapshotted
+  on the sale line** at the moment of sale.
+- `Gross Profit = net sales − COGS`; `Gross Margin % = GP ÷ net sales`.
+- `Net Profit = Gross Profit − operating expenses` (rent, salaries, freight outward, utilities,
+  packaging, marketing, misc). Freight **inward** is capitalised into purchase cost (landed cost),
+  not expensed.
+- Invoice totals: `taxable + tax`, rounded to the nearest rupee; the difference is stored in
+  `round_off`.
+- Receivables = Σ open invoice `balance` for customers; Payables = Σ open purchase `balance`.
+  Aging buckets: current, 1–30, 31–60, 61–90, 90+ days past due.
+- Stock is the sum of signed `stock_movements`; `products.stock_qty` is a cache maintained by trigger.
+- GST split: intra-state (place of supply = business state) → CGST + SGST; inter-state → IGST.
+
+Every number shown in the UI must be traceable to a server aggregation. No hard-coded demo numbers
+outside the seed script.
+
+---
+
+## 4. Architecture
+
+```
+client/  React SPA — presentation + form state only
+server/  Express API — auth, validation, business logic, Supabase admin, Gemini, PDF/Excel
+docs/    schema.sql (source of truth for DB), API notes
+```
+
+- The client never queries business tables directly. All reads/writes go through `/api/*` so that
+  calculations and tenant checks live in one place.
+- Supabase client-side is used only for auth session management.
+- Server modules: `routes/` (HTTP) → `services/` (business logic) → `lib/` (infrastructure).
+  Routes stay thin; calculations live in services with unit-testable pure functions.
+- Shared shapes are declared in `server/src/types/` and mirrored in `client/src/types/`.
+- Response envelope: `{ data }` on success, `{ error: { code, message, details? } }` on failure.
+- IDs are UUIDs. Dates are ISO `YYYY-MM-DD` for business dates, ISO strings for timestamps.
+
+---
+
+## 5. Database conventions
+
+- Table names plural snake_case; money columns end in `_total`, `_amount`, `_value`, or `_cost`.
+- Every business table: `id uuid pk`, `business_id uuid not null`, `created_at`, `updated_at`.
+- Soft delete via `is_active` on master data; documents use `status = 'cancelled'`.
+- RLS helper functions: `public.is_business_member(uuid)`, `public.has_business_role(uuid, member_role[])`.
+- All views are created `with (security_invoker = true)` so RLS is not bypassed.
+- Schema changes go into `docs/schema.sql` **and** a new numbered migration section; never edit
+  production data by hand.
+
+---
+
+## 6. AI rules
+
+- Gemini calls only from `server/src/lib/gemini.ts`, wrapped with timeout, retry, token cap, and
+  structured JSON schema output.
+- Send **aggregated snapshots** (last 90 days KPIs, top products, aging totals), never raw customer
+  rows or full ledgers.
+- **No model-generated SQL.** Questions are routed to whitelisted aggregate queries; Gemini only
+  narrates results.
+- Deterministic calculations (forecast, risk scores) happen in TypeScript; the model explains them.
+- Every AI output must be regenerable and cached (`ai_insights`, 6h TTL). If `GEMINI_API_KEY` is
+  missing, fall back to the rule-based insight engine — the UI must never break.
+- AI copy is advisory, never stated as a guarantee. Currency in AI text uses the `₹` + Indian format.
+
+---
+
+## 7. UI rules
+
+- shadcn/ui primitives in `client/src/components/ui/`; compose, don't fork.
+- Tokens only: `bg-background`, `text-muted-foreground`, `border-border`, `bg-success/10`, etc.
+  No raw hex colours in components.
+- Semantic colour usage: green = profit/paid/in-stock, amber = pending/low stock, red = loss/overdue,
+  slate = neutral. Never use colour as the only signal — pair with an icon or label.
+- Cards: white surface, 1px `border-border`, `rounded-xl`, subtle shadow, 20–24px padding.
+- Numbers: `tabular-nums`, right-aligned in tables, `₹` via the format helpers.
+- Typography: Inter, tight tracking on headings, 600 weight for KPI values.
+- Tables: sticky header, zebra-free, row hover, skeleton loading, meaningful empty states.
+- Mobile-first: sidebar collapses to a bottom tab bar under `md`; tables become stacked cards under
+  `sm` where appropriate.
+- Every async view has loading, empty, and error states. Every destructive action confirms.
+- Accessibility: labels on inputs, focus rings, keyboard-dismissable dialogs, ≥ 44px touch targets.
+
+---
+
+## 8. Code style
+
+- TypeScript strict. No `any` without a comment explaining why; prefer `unknown` + narrowing.
+- `const` over `let`; early returns; small pure functions in `services/`.
+- React: function components, hooks at top level, no business math in components.
+- File names `kebab-case.ts(x)`; components `PascalCase`.
+- Sort imports: node builtins, external, `@/`, relative.
+- Comments explain *why*, not *what*. No commented-out code.
+- Errors: typed `AppError` with HTTP status + stable code; never leak stack traces to clients.
+
+---
+
+## 9. Definition of done
+
+A feature is not done until:
+
+1. `npm run typecheck` passes in both workspaces.
+2. Money/tax/stock math is server-computed and covered by at least one test.
+3. RLS is verified: a second user cannot read the first user's business rows.
+4. The UI works at 360px, 768px, and 1440px widths.
+5. Loading, empty, and error states exist.
+6. README or `docs/` updated if setup, schema, or API surface changed.
+
+---
+
+## 10. Never do
+
+- Never expose service-role/Gemini keys, or put them in `VITE_*` variables.
+- Never compute money in the browser and persist it without server recomputation.
+- Never use `float`/`number` arithmetic for currency storage.
+- Never display `$` or Western digit grouping in Indian business screens.
+- Never let Gemini write to the database.
+- Never make a destructive schema change without a migration + backup note.
+- Never commit `.env`, `node_modules`, `dist`, or uploaded customer documents.

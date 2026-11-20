@@ -1,0 +1,75 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
+import { z } from 'zod';
+
+// Works when cwd is the repo root and when cwd is server/ (npm workspace scripts).
+for (const candidate of [
+  resolve(process.cwd(), '.env'),
+  resolve(process.cwd(), '../.env'),
+]) {
+  if (existsSync(candidate)) {
+    loadEnv({ path: candidate });
+    break;
+  }
+}
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3001),
+  CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+
+  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_ANON_KEY: z.string().min(20).optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
+  DATABASE_URL: z.string().optional(),
+
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+
+  APP_NAME: z.string().default('BizPilot AI'),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('Invalid environment configuration:');
+  for (const issue of parsed.error.issues) {
+    console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
+  }
+  process.exit(1);
+}
+
+export const env = parsed.data;
+
+const REQUIRED_IN_PRODUCTION = [
+  'SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'GEMINI_API_KEY',
+] as const;
+
+if (env.NODE_ENV === 'production') {
+  const missing = REQUIRED_IN_PRODUCTION.filter((key) => !env[key]);
+  if (missing.length > 0) {
+    console.error(`Missing required production variables: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+}
+
+export const isSupabaseConfigured = Boolean(
+  env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.SUPABASE_SERVICE_ROLE_KEY,
+);
+
+export const isGeminiConfigured = Boolean(env.GEMINI_API_KEY);
+
+if (env.NODE_ENV !== 'production') {
+  if (!isSupabaseConfigured) {
+    console.warn(
+      '[env] Supabase is not configured yet. Copy .env.example to .env and add your keys.',
+    );
+  }
+  if (!isGeminiConfigured) {
+    console.warn('[env] GEMINI_API_KEY is missing. AI routes will use the fallback engine.');
+  }
+}
