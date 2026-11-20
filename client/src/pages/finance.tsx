@@ -59,7 +59,7 @@ export function FinancePage() {
     try {
       const [e, p] = await Promise.all([
         apiFetch<{ data: ExpenseRow[] }>('/expenses'),
-        apiFetch<ProfitAndLoss>('/finance'),
+        apiFetch<ProfitAndLoss>('/expenses/finance'),
       ]);
       setExpenses(e.data ?? []);
       setPl(p);

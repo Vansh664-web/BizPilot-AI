@@ -9,6 +9,7 @@ import { DashboardPage } from '@/pages/dashboard';
 import { FinancePage } from '@/pages/finance';
 import { CrmPage } from '@/pages/crm';
 import { OcrPage } from '@/pages/ocr';
+import { AiAssistantPage } from '@/pages/ai-assistant';
 import { InventoryPage } from '@/pages/inventory';
 import { LandingPage } from '@/pages/landing';
 import { ModulePlaceholder } from '@/pages/module-placeholder';
@@ -49,7 +50,7 @@ export default function App() {
             <Route path="finance" element={<FinancePage />} />
             <Route path="crm" element={<CrmPage />} />
             <Route path="ocr" element={<OcrPage />} />
-            <Route path="ai" element={<ModulePlaceholder moduleKey="ai" />} />
+            <Route path="ai-assistant" element={<AiAssistantPage />} />
             <Route path="reports" element={<ModulePlaceholder moduleKey="reports" />} />
             <Route path="settings" element={<ModulePlaceholder moduleKey="settings" />} />
           </Route>

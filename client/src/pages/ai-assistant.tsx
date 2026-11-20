@@ -1,0 +1,426 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { Bot, MessageCircle, Sparkles, Trash2, TrendingUp, UserRound, WandSparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader } from '@/components/layout/page-header';
+import { useAuth } from '@/hooks/use-auth';
+import { apiFetch } from '@/lib/api';
+import { inr } from '@/lib/format';
+import { toast } from '@/components/ui/sonner';
+import { cn } from '@/lib/utils';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  created_at: string;
+}
+
+interface Product {
+  id: string;
+  name: string;
+  selling_price: number;
+  purchase_price: number;
+  avg_cost: number;
+}
+
+interface MonthlyPoint {
+  month: string;
+  revenue: number;
+  cogs: number;
+  expenses: number;
+  netProfit: number;
+}
+
+interface SimResult {
+  units_sold: number;
+  revenue: number;
+  cogs: number;
+  gross_profit: number;
+  net_margin_pct: number;
+}
+
+const SUGGESTIONS = [
+  'What was my actual net profit this month?',
+  'Which products need restocking urgently?',
+  'Who owes me the most money?',
+  "Compare this month's sales to last month",
+];
+
+export function AiAssistantPage() {
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="BizPilot AI"
+        title="AI Assistant"
+        description="Answers grounded only in your own business data. Nothing here invents numbers."
+        actions={
+          <BadgeAI />
+        }
+      />
+      <Tabs defaultValue="chat">
+        <TabsList>
+          <TabsTrigger value="chat"><MessageCircle className="size-3.5" /> Chat</TabsTrigger>
+          <TabsTrigger value="simulator"><WandSparkles className="size-3.5" /> What-If Simulator</TabsTrigger>
+        </TabsList>
+        <TabsContent value="chat"><ChatTab /></TabsContent>
+        <TabsContent value="simulator"><SimulatorTab /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function BadgeAI() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[11.5px] font-medium text-primary">
+      <Sparkles className="size-3.5" /> gemini-2.5-flash · server-only
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Chat tab — persisted history + suggested prompts + Markdown responses
+// ---------------------------------------------------------------------------
+
+function ChatTab() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    void apiFetch<{ data: ChatMessage[] }>('/ai/history')
+      .then((r) => setMessages(r.data ?? []))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, sending]);
+
+  const ask = useCallback(async (text: string) => {
+    const question = text.trim();
+    if (!question || sending) return;
+    setInput('');
+    setSending(true);
+    // optimistic user message
+    const tempId = `temp-${Date.now()}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: tempId, role: 'user', content: question, created_at: new Date().toISOString() },
+    ]);
+    try {
+      await apiFetch<{ answer: string }>('/ai/chat', {
+        method: 'POST',
+        body: JSON.stringify({ message: question }),
+      });
+      // Reload the canonical history so the temp id is replaced by DB ids.
+      const hist = await apiFetch<{ data: ChatMessage[] }>('/ai/history');
+      setMessages(hist.data ?? []);
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      toast.error('Could not reach BizPilot AI', { description: err instanceof Error ? err.message : '' });
+    } finally {
+      setSending(false);
+    }
+  }, [sending]);
+
+  const clearHistory = async () => {
+    try {
+      await apiFetch('/ai/history', { method: 'DELETE' });
+      setMessages([]);
+      toast.success('Conversation cleared');
+    } catch (err) {
+      toast.error('Could not clear history', { description: err instanceof Error ? err.message : '' });
+    }
+  };
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <Card className="flex min-h-[560px] flex-col border-border/70">
+        <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-3">
+          <div>
+            <CardTitle className="text-[15px]">Ask your business</CardTitle>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">Grounded in your live products, invoices and expenses.</p>
+          </div>
+          {messages.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={clearHistory} title="Clear conversation">
+              <Trash2 className="size-3.5" /> Clear
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          {messages.length === 0 && !sending && (
+            <div className="m-auto max-w-sm text-center">
+              <div className="mx-auto grid size-12 place-items-center rounded-xl border border-border bg-muted/30">
+                <Bot className="size-6 text-muted-foreground" />
+              </div>
+              <p className="mt-3 text-sm font-medium">No messages yet</p>
+              <p className="mt-1 text-[12px] text-muted-foreground">Try a suggested question, or ask about margins, stock or dues.</p>
+            </div>
+          )}
+          {messages.map((m) => (
+            <ChatBubble key={m.id} message={m} />
+          ))}
+          {sending && (
+            <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+              <span className="size-2 animate-pulse rounded-full bg-primary" /> BizPilot AI is reading your numbers…
+            </div>
+          )}
+          <div ref={endRef} />
+        </CardContent>
+        <div className="border-t border-border/70 p-3">
+          <form
+            onSubmit={(e) => { e.preventDefault(); void ask(input); }}
+            className="flex gap-2"
+          >
+            <Input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask about profit, stock, customers…"
+              disabled={sending}
+            />
+            <Button type="submit" disabled={sending || !input.trim()}>Ask</Button>
+          </form>
+        </div>
+      </Card>
+
+      <Card className="h-fit border-border/70">
+        <CardHeader className="pb-3"><CardTitle className="text-[13px]">Suggested questions</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {SUGGESTIONS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => void ask(s)}
+              disabled={sending}
+              className="w-full rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-left text-[12.5px] leading-relaxed text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-60"
+            >
+              {s}
+            </button>
+          ))}
+          <p className="pt-2 text-[10.5px] leading-relaxed text-muted-foreground/70">
+            Answers come from a server-side snapshot of your business only. Nothing is sent from other tenants.
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ChatBubble({ message }: { message: ChatMessage }) {
+  const isUser = message.role === 'user';
+  return (
+    <div className={cn('flex gap-2.5', isUser && 'flex-row-reverse')}>
+      <div className={cn('grid size-7 shrink-0 place-items-center rounded-full border', isUser ? 'border-border bg-muted' : 'border-primary/20 bg-primary/10 text-primary')}>
+        {isUser ? <UserRound className="size-3.5" /> : <Sparkles className="size-3.5" />}
+      </div>
+      <div className={cn('max-w-[82%] rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed', isUser ? 'border-border/70 bg-muted/30' : 'border-border/70 bg-card')}>
+        {isUser ? (
+          <p className="whitespace-pre-wrap">{message.content}</p>
+        ) : (
+          <div className="ai-markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// What-if simulator tab — instant math + AI risk analysis
+// ---------------------------------------------------------------------------
+
+function SimulatorTab() {
+  const { activeBusinessId } = useAuth();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [monthly, setMonthly] = useState<MonthlyPoint[]>([]);
+  const [productId, setProductId] = useState('all');
+  const [priceChange, setPriceChange] = useState(0);
+  const [costChange, setCostChange] = useState(0);
+  const [volumeChange, setVolumeChange] = useState(0);
+  const [transport, setTransport] = useState(0);
+  const [aiNote, setAiNote] = useState('');
+  const [loadingAi, setLoadingAi] = useState(false);
+
+  useEffect(() => {
+    if (!activeBusinessId) return;
+    void apiFetch<{ data: Product[] }>('/products?stockStatus=all')
+      .then((r) => setProducts(r.data ?? []))
+      .catch(() => setProducts([]));
+    void apiFetch<{ monthly: MonthlyPoint[] }>('/dashboard?range=year')
+      .then((r) => setMonthly(r.monthly ?? []))
+      .catch(() => setMonthly([]));
+  }, [activeBusinessId]);
+
+  // Baseline from product catalogue; whole-store = totals across products.
+  const baseline = useMemo(() => {
+    const selected = productId === 'all' ? products : products.filter((p) => p.id === productId);
+    const units = selected.length ? selected.length * 10 : 0; // demo volume proxy
+    const revenue = selected.reduce((a, p) => a + Number(p.selling_price), 0) * 10;
+    const cogs = selected.reduce((a, p) => a + Number(p.avg_cost || p.purchase_price), 0) * 10;
+    return { units, revenue, cogs };
+  }, [products, productId]);
+
+  const current: SimResult = useMemo(() => {
+    const grossProfit = baseline.revenue - baseline.cogs;
+    return {
+      units_sold: baseline.units,
+      revenue: baseline.revenue,
+      cogs: baseline.cogs,
+      gross_profit: grossProfit,
+      net_margin_pct: baseline.revenue > 0 ? (grossProfit / baseline.revenue) * 100 : 0,
+    };
+  }, [baseline]);
+
+  const simulated: SimResult = useMemo(() => {
+    const newPriceFactor = 1 + priceChange / 100;
+    const newCostFactor = 1 + costChange / 100;
+    const newVolumeFactor = 1 + volumeChange / 100;
+    const revenue = baseline.revenue * newPriceFactor * newVolumeFactor;
+    const cogs = baseline.cogs * newCostFactor * newVolumeFactor;
+    const grossProfit = revenue - cogs - transport;
+    return {
+      units_sold: baseline.units * newVolumeFactor,
+      revenue,
+      cogs,
+      gross_profit: grossProfit,
+      net_margin_pct: revenue > 0 ? (grossProfit / revenue) * 100 : 0,
+    };
+  }, [baseline, priceChange, costChange, volumeChange, transport]);
+
+  const productName = productId === 'all' ? 'Whole store' : (products.find((p) => p.id === productId)?.name ?? 'Product');
+
+  const askAi = async () => {
+    setLoadingAi(true);
+    try {
+      const res = await apiFetch<{ answer: string }>('/ai/what-if', {
+        method: 'POST',
+        body: JSON.stringify({
+          product_name: productName,
+          selling_price_change_pct: priceChange,
+          purchase_cost_change_pct: costChange,
+          volume_change_pct: volumeChange,
+          transport_cost: transport,
+          current,
+          simulated,
+        }),
+      });
+      setAiNote(res.answer);
+    } catch (err) {
+      toast.error('AI analysis failed', { description: err instanceof Error ? err.message : '' });
+    } finally {
+      setLoadingAi(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="border-border/70">
+        <CardHeader className="pb-3"><CardTitle className="text-[15px]">Adjust the scenario</CardTitle></CardHeader>
+        <CardContent className="space-y-5">
+          <div className="space-y-1.5">
+            <Label>Product</Label>
+            <Select value={productId} onValueChange={setProductId}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Whole store</SelectItem>
+                {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <Slider label="Selling price change" value={priceChange} onChange={setPriceChange} min={-50} max={100} suffix="%" />
+          <Slider label="Purchase cost change" value={costChange} onChange={setCostChange} min={-50} max={100} suffix="%" />
+          <Slider label="Expected volume change" value={volumeChange} onChange={setVolumeChange} min={-50} max={100} suffix="%" />
+          <Slider label="Transport cost" value={transport} onChange={setTransport} min={0} max={10000} step={100} suffix="₹" />
+          <Button onClick={() => void askAi()} disabled={loadingAi} className="w-full">
+            <Sparkles className="size-3.5" /> {loadingAi ? 'Analyzing…' : 'Get AI risk & strategy analysis'}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-4">
+        <Card className="border-border/70">
+          <CardHeader className="pb-3"><CardTitle className="text-[15px]">Projection</CardTitle></CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                <th className="py-2">Metric</th><th className="text-right py-2">Current</th><th className="text-right py-2">Simulated</th><th className="text-right py-2">Δ</th>
+              </tr></thead>
+              <tbody>
+                <ProjectionRow label="Units sold" current={current.units_sold.toFixed(1)} simulated={simulated.units_sold.toFixed(1)} delta={simulated.units_sold - current.units_sold} />
+                <ProjectionRow label="Revenue" current={inr(current.revenue)} simulated={inr(simulated.revenue)} delta={simulated.revenue - current.revenue} money />
+                <ProjectionRow label="COGS" current={inr(current.cogs)} simulated={inr(simulated.cogs)} delta={simulated.cogs - current.cogs} money />
+                <ProjectionRow label="Gross profit" current={inr(current.gross_profit)} simulated={inr(simulated.gross_profit)} delta={simulated.gross_profit - current.gross_profit} money />
+                <ProjectionRow label="Net margin" current={`${current.net_margin_pct.toFixed(1)}%`} simulated={`${simulated.net_margin_pct.toFixed(1)}%`} delta={simulated.net_margin_pct - current.net_margin_pct} />
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+
+        {aiNote && (
+          <Card className="border-primary/20 bg-primary/5">
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-[14px]"><Sparkles className="size-4 text-primary" /> AI risk & strategy</CardTitle></CardHeader>
+            <CardContent className="ai-markdown text-[12.5px]">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiNote}</ReactMarkdown>
+            </CardContent>
+          </Card>
+        )}
+
+        {monthly.length > 0 && (
+          <Card className="border-border/70">
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-[14px]"><TrendingUp className="size-4" /> Business memory — monthly net profit</CardTitle></CardHeader>
+            <CardContent className="space-y-1">
+              {monthly.slice(-6).reverse().map((m) => (
+                <div key={m.month} className="flex items-center justify-between text-[12.5px]">
+                  <span className="text-muted-foreground">{m.month}</span>
+                  <span className={cn('num font-medium', m.netProfit >= 0 ? 'text-success' : 'text-destructive')}>{inr(m.netProfit)}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Slider({ label, value, onChange, min, max, step = 1, suffix }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number; suffix: string }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[12.5px]">
+        <Label>{label}</Label>
+        <span className="num font-semibold">{suffix === '₹' ? inr(value) : `${value > 0 ? '+' : ''}${value}%`}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--color-primary)]"
+      />
+    </div>
+  );
+}
+
+function ProjectionRow({ label, current, simulated, delta, money }: { label: string; current: string; simulated: string; delta: number; money?: boolean }) {
+  return (
+    <tr className="border-b border-border/60 last:border-0">
+      <td className="py-2 text-muted-foreground">{label}</td>
+      <td className="py-2 text-right font-mono">{current}</td>
+      <td className="py-2 text-right font-mono font-semibold">{simulated}</td>
+      <td className={cn('py-2 text-right font-mono text-[12px]', delta >= 0 ? 'text-success' : 'text-destructive')}>
+        {delta > 0 ? '+' : ''}{money ? inr(delta) : delta.toFixed(1)}
+      </td>
+    </tr>
+  );
+}

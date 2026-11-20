@@ -87,7 +87,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'BizPilot AI',
-        href: '/app/ai',
+        href: '/app/ai-assistant',
         icon: Sparkles,
         description: 'Insights, forecasting and a chat that reads your numbers.',
         phase: 'Phase 7',

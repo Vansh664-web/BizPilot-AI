@@ -188,3 +188,14 @@
     backdrop-filter: blur(14px);
   }
 }
+
+/* --- AI assistant markdown output --------------------------------------- */
+.ai-markdown p { margin: 0.35rem 0; }
+.ai-markdown strong { @apply font-semibold text-foreground; }
+.ai-markdown ul, .ai-markdown ol { @apply my-2 list-disc space-y-1 pl-5; }
+.ai-markdown ol { @apply list-decimal; }
+.ai-markdown h1, .ai-markdown h2, .ai-markdown h3 { @apply mb-1 mt-3 font-semibold; }
+.ai-markdown code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]; }
+.ai-markdown table { @apply my-2 w-full border-collapse text-[12px]; }
+.ai-markdown th, .ai-markdown td { @apply border border-border/70 px-2 py-1 text-left; }
+.ai-markdown th { @apply bg-muted/50 font-semibold; }
