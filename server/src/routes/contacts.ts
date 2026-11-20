@@ -34,7 +34,29 @@ contactsRouter.get('/', requireAuth, requireBusiness, validateQuery(contactListS
       .limit(500)
       .order('name', { ascending: true });
     if (error) throw new AppError(500, 'CONTACTS_LIST_FAILED', error.message);
-    const rows = (data ?? []).map((r: any) => ({ ...r, address: r.billing_address ?? null }));
+
+    // Balances come from the reporting views — never a raw business table read
+    // from the client. v_party_balances exposes per-contact receivable/payable.
+    const { data: balances } = await admin
+      .from('v_party_balances')
+      .select('contact_id, receivable, payable, net_balance')
+      .eq('business_id', ctx.businessId)
+      .limit(1000);
+    const byContact = new Map((balances ?? []).map((b: any) => [b.contact_id, b]));
+
+    const rows = (data ?? []).map((r: any) => {
+      const bal = byContact.get(r.id) as { receivable: number; payable: number } | undefined;
+      const receivable = Number(bal?.receivable ?? 0);
+      const payable = Number(bal?.payable ?? 0);
+      return {
+        ...r,
+        address: r.billing_address ?? null,
+        receivable,
+        payable,
+        balance_value: receivable + payable,
+        outstanding: Math.max(receivable - payable, 0),
+      };
+    });
     res.json({ data: rows });
   } catch (err) {
     next(err);

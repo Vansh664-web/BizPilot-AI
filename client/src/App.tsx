@@ -6,6 +6,9 @@ import { LoginPage } from '@/pages/auth/login';
 import { OnboardingPage } from '@/pages/auth/onboarding';
 import { SignupPage } from '@/pages/auth/signup';
 import { DashboardPage } from '@/pages/dashboard';
+import { FinancePage } from '@/pages/finance';
+import { CrmPage } from '@/pages/crm';
+import { OcrPage } from '@/pages/ocr';
 import { InventoryPage } from '@/pages/inventory';
 import { LandingPage } from '@/pages/landing';
 import { ModulePlaceholder } from '@/pages/module-placeholder';
@@ -43,9 +46,9 @@ export default function App() {
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
             <Route path="transactions" element={<TransactionsPage />} />
-            <Route path="finance" element={<ModulePlaceholder moduleKey="finance" />} />
-            <Route path="crm" element={<ModulePlaceholder moduleKey="crm" />} />
-            <Route path="ocr" element={<ModulePlaceholder moduleKey="ocr" />} />
+            <Route path="finance" element={<FinancePage />} />
+            <Route path="crm" element={<CrmPage />} />
+            <Route path="ocr" element={<OcrPage />} />
             <Route path="ai" element={<ModulePlaceholder moduleKey="ai" />} />
             <Route path="reports" element={<ModulePlaceholder moduleKey="reports" />} />
             <Route path="settings" element={<ModulePlaceholder moduleKey="settings" />} />

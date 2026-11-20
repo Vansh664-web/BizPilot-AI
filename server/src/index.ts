@@ -14,6 +14,9 @@ import { demoRouter } from './routes/demo';
 import { dashboardRouter } from './routes/dashboard';
 import { transactionsRouter } from './routes/transactions';
 import { contactsRouter } from './routes/contacts';
+import { expensesRouter } from './routes/expenses';
+import { paymentsRouter } from './routes/payments';
+import { ocrRouter } from './routes/ocr';
 
 const app = express();
 
@@ -67,6 +70,9 @@ app.use('/api', demoRouter);
 app.use('/api', dashboardRouter);
 app.use('/api', transactionsRouter);
 app.use('/api', contactsRouter);
+app.use('/api', expensesRouter);
+app.use('/api', paymentsRouter);
+app.use('/api', ocrRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/stock-movements', stockMovementsRouter);
 
