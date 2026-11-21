@@ -30,3 +30,4 @@ tmp/
 .tmp/
 *.local
 coverage/
+.vercel
