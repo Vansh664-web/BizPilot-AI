@@ -9,9 +9,70 @@
 
 import { inr, round2 } from './format';
 
-export const GUEST_USER_ID = '00000000-0000-4000-8000-000000000001';
-export const GUEST_BUSINESS_ID = '00000000-0000-4000-8000-000000000002';
 const GUEST_KEY = 'bizpilot:dev-guest-session';
+const GUEST_ACCOUNT_KEY = 'bizpilot:dev-guest-account';
+
+type GuestAccountType = 'demo' | 'user';
+
+const GUEST_PROFILES: Record<GuestAccountType, {
+  userId: string;
+  businessId: string;
+  email: string;
+  fullName: string;
+  business: { id: string; name: string; business_type: string; currency: string; gstin: string; state: string; created_at: string };
+}> = {
+  demo: {
+    userId: '00000000-0000-4000-8000-000000000001',
+    businessId: '00000000-0000-4000-8000-000000000002',
+    email: 'demo@bizpilot.ai',
+    fullName: 'Demo User',
+    business: {
+      id: '00000000-0000-4000-8000-000000000002',
+      name: 'Sharma Traders (Demo)',
+      business_type: 'distributor',
+      currency: 'INR',
+      gstin: '07ABCDE1234F1Z5',
+      state: 'Delhi',
+      created_at: '2025-04-01T00:00:00.000Z',
+    },
+  },
+  user: {
+    userId: '00000000-0000-4000-8000-000000000011',
+    businessId: '00000000-0000-4000-8000-000000000012',
+    email: 'user@bizpilot.ai',
+    fullName: 'Business User',
+    business: {
+      id: '00000000-0000-4000-8000-000000000012',
+      name: 'My Business (User Workspace)',
+      business_type: 'retailer',
+      currency: 'INR',
+      gstin: '07ABCDE1234F1Z5',
+      state: 'Delhi',
+      created_at: '2025-04-01T00:00:00.000Z',
+    },
+  },
+};
+
+export function getActiveGuestAccount(): GuestAccountType {
+  try {
+    const v = window.localStorage.getItem(GUEST_ACCOUNT_KEY);
+    return v === 'user' ? 'user' : 'demo';
+  } catch {
+    return 'demo';
+  }
+}
+
+export function setActiveGuestAccount(account: GuestAccountType): void {
+  try { window.localStorage.setItem(GUEST_ACCOUNT_KEY, account); } catch { /* ignore */ }
+}
+
+function activeGuestProfile() {
+  return GUEST_PROFILES[getActiveGuestAccount()];
+}
+
+export const GUEST_USER_ID = GUEST_PROFILES.demo.userId;
+export const GUEST_BUSINESS_ID = GUEST_PROFILES.demo.businessId;
+export const GUEST_BUSINESS = GUEST_PROFILES.demo.business;
 
 export function isGuestModeAvailable(): boolean {
   if (import.meta.env.PROD && import.meta.env.VITE_DEV_GUEST_MODE !== 'true') return false;
@@ -31,7 +92,10 @@ export function isGuestSession(): boolean {
 export function setGuestSession(enabled: boolean): void {
   try {
     if (enabled) window.localStorage.setItem(GUEST_KEY, 'true');
-    else window.localStorage.removeItem(GUEST_KEY);
+    else {
+      window.localStorage.removeItem(GUEST_KEY);
+      window.localStorage.removeItem(GUEST_ACCOUNT_KEY);
+    }
   } catch {
     // Storage can be blocked; guest mode still works for this tab.
   }
@@ -39,32 +103,27 @@ export function setGuestSession(enabled: boolean): void {
 
 /** Minimal Session-shaped object used only by the guest UI. */
 export function guestSession() {
+  const profile = activeGuestProfile();
   return {
     access_token: 'dev-guest-token',
     token_type: 'bearer',
     expires_in: 3600,
     refresh_token: 'dev-guest-refresh',
     user: {
-      id: GUEST_USER_ID,
+      id: profile.userId,
       aud: 'authenticated',
       role: 'authenticated',
-      email: 'developer@bizpilot.local',
+      email: profile.email,
       app_metadata: {},
-      user_metadata: { full_name: 'Developer' },
+      user_metadata: { full_name: profile.fullName },
       created_at: new Date().toISOString(),
     },
   };
 }
 
-export const GUEST_BUSINESS = {
-  id: GUEST_BUSINESS_ID,
-  name: 'Sharma Traders (Demo)',
-  business_type: 'distributor',
-  currency: 'INR',
-  gstin: '07ABCDE1234F1Z5',
-  state: 'Delhi',
-  created_at: '2025-04-01T00:00:00.000Z',
-};
+export function getGuestBusiness() {
+  return activeGuestProfile().business;
+}
 
 // ---------------------------------------------------------------------------
 // In-memory data
@@ -217,7 +276,7 @@ interface Store {
 function makeStore(): Store {
   const products: Product[] = PRODUCT_SEED.map((p, i) => ({
     id: `prod-${String(i + 1).padStart(3, '0')}`,
-    business_id: GUEST_BUSINESS_ID,
+    business_id: getGuestBusiness().id,
     name: p[0],
     sku: p[1],
     category: p[2],
@@ -403,8 +462,8 @@ function reportPayload(type: string, start: string, end: string, category: strin
       'inventory-valuation': 'Inventory Valuation & Stock Movement',
       aging: 'Receivables & Payables Aging',
     }[type] ?? 'Report',
-    businessName: GUEST_BUSINESS.name,
-    gstin: GUEST_BUSINESS.gstin,
+    businessName: getGuestBusiness().name,
+    gstin: getGuestBusiness().gstin,
     currency: 'INR',
     startDate: start,
     endDate: end,
@@ -758,10 +817,11 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
 
   if (path === '/health') return passthrough(rawPath, init).then((r) => r.json()) as Promise<T>;
   if (path === '/me' && method === 'GET') {
-    return json({ user: { id: GUEST_USER_ID, email: 'developer@bizpilot.local' }, businesses: [GUEST_BUSINESS] }).json() as Promise<T>;
+    const profile = activeGuestProfile();
+    return json({ user: { id: profile.userId, email: profile.email }, businesses: [profile.business] }).json() as Promise<T>;
   }
   if (path === '/businesses' && method === 'POST') {
-    return json({ id: GUEST_BUSINESS.id, name: GUEST_BUSINESS.name, businessType: GUEST_BUSINESS.business_type }).json() as Promise<T>;
+    return json({ id: getGuestBusiness().id, name: getGuestBusiness().name, businessType: getGuestBusiness().business_type }).json() as Promise<T>;
   }
   if (path.startsWith('/dashboard')) return json(dashboardPayload(q.get('range') ?? 'month')).json() as Promise<T>;
   if (path === '/demo/status') return json({ hasData: true }).json() as Promise<T>;
@@ -772,7 +832,7 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
       const rows = Array.isArray(b.rows) ? b.rows : [];
       for (const r of rows) {
         d.products.push({
-          id: uid('prod'), business_id: GUEST_BUSINESS_ID,
+          id: uid('prod'), business_id: getGuestBusiness().id,
           name: String(r.name ?? 'Imported product'), sku: String(r.sku ?? ''),
           category: String(r.category ?? ''), hsn_code: '', unit: String(r.unit ?? 'pcs'),
           purchase_price: round2(r.purchase_price), selling_price: round2(r.selling_price),
@@ -793,7 +853,7 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
     }
     if (path === '/products' && method === 'POST') {
       const p: Product = {
-        id: uid('prod'), business_id: GUEST_BUSINESS_ID,
+        id: uid('prod'), business_id: getGuestBusiness().id,
         name: String(b.name ?? 'New product'), sku: b.sku ?? '', category: b.category ?? '',
         hsn_code: b.hsn_code ?? '', unit: b.unit ?? 'pcs',
         purchase_price: round2(b.purchase_price), selling_price: round2(b.selling_price),

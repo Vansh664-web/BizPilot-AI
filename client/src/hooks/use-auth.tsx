@@ -11,10 +11,11 @@ import { useNavigate } from 'react-router-dom';
 import { supabase, type Session } from '@/lib/supabase';
 import { apiFetch, setApiAuth } from '@/lib/api';
 import {
-  GUEST_BUSINESS,
+  getGuestBusiness,
   guestSession,
   isGuestModeAvailable,
   isGuestSession,
+  setActiveGuestAccount,
   setGuestSession,
 } from '@/lib/dev-guest';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -132,10 +133,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isGuestSession()) {
       const gSession = guestSession() as unknown as Session;
       setSession(gSession);
-      setBusinesses([GUEST_BUSINESS]);
+      setBusinesses([getGuestBusiness() as BusinessSummary]);
       setIsGuest(true);
       setLoading(false);
-      return [GUEST_BUSINESS];
+      return [getGuestBusiness() as BusinessSummary];
     }
     const supabaseSession = (await supabase?.auth.getSession().catch(() => null))?.data.session ?? null;
 
@@ -143,10 +144,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isGuestSession()) {
       const gSession = guestSession() as unknown as Session;
       setSession(gSession);
-      setBusinesses([GUEST_BUSINESS]);
+      setBusinesses([getGuestBusiness() as BusinessSummary]);
       setIsGuest(true);
       setLoading(false);
-      return [GUEST_BUSINESS];
+      return [getGuestBusiness() as BusinessSummary];
     }
 
     // React state has not flushed yet, so the normal effect that syncs the API
@@ -218,13 +219,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const normalizedEmail = email.trim().toLowerCase();
       const expectedPassword = DEMO_ACCOUNTS[normalizedEmail];
       if (expectedPassword && password === expectedPassword) {
+        setActiveGuestAccount(normalizedEmail === 'user@bizpilot.ai' ? 'user' : 'demo');
+        const guestBiz = getGuestBusiness();
         setGuestSession(true);
         setIsGuest(true);
         setSession(guestSession() as unknown as Session);
-        setBusinesses([GUEST_BUSINESS]);
-        setActiveBusinessIdState(GUEST_BUSINESS.id);
-        writeStoredBusinessId(GUEST_BUSINESS.id);
-        setApiAuth({ accessToken: 'dev-guest-token', businessId: GUEST_BUSINESS.id });
+        setBusinesses([guestBiz as BusinessSummary]);
+        setActiveBusinessIdState(guestBiz.id);
+        writeStoredBusinessId(guestBiz.id);
+        setApiAuth({ accessToken: 'dev-guest-token', businessId: guestBiz.id });
         setLoading(false);
         return { ok: true };
       }
@@ -332,13 +335,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isGuestModeAvailable()) {
       return { ok: false, code: 'GUEST_MODE_UNAVAILABLE', message: 'Guest mode is only available in local development.' };
     }
+    setActiveGuestAccount('demo');
+    const guestBiz = getGuestBusiness();
     setGuestSession(true);
     setIsGuest(true);
     setSession(guestSession() as unknown as Session);
-    setBusinesses([GUEST_BUSINESS]);
-    setActiveBusinessIdState(GUEST_BUSINESS.id);
-    writeStoredBusinessId(GUEST_BUSINESS.id);
-    setApiAuth({ accessToken: 'dev-guest-token', businessId: GUEST_BUSINESS.id });
+    setBusinesses([guestBiz as BusinessSummary]);
+    setActiveBusinessIdState(getGuestBusiness().id);
+    writeStoredBusinessId(getGuestBusiness().id);
+    setApiAuth({ accessToken: 'dev-guest-token', businessId: getGuestBusiness().id });
     setLoading(false);
     return { ok: true };
   }, []);
