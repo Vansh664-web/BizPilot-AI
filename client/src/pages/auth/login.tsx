@@ -103,7 +103,7 @@ export function LoginPage() {
           <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
             <p className="text-[13px] font-semibold">Local developer preview</p>
             <p className="text-[12px] leading-relaxed text-muted-foreground">
-              Supabase keys aren’t configured, so real accounts are unavailable. Use developer credentials below or open the demo workspace.
+              Use a demo account below or open the demo workspace.
             </p>
             <Button size="sm" className="mt-1" onClick={() => void enterGuest()}>
               Open demo workspace

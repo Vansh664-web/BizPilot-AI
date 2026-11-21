@@ -208,13 +208,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredBusinessId(id);
   }, []);
 
-  const DEV_DEMO_EMAIL = 'developer@bizpilot.demo';
-  const DEV_DEMO_PASSWORD = 'BizPilotDev@2026';
+  const DEMO_ACCOUNTS: Record<string, string> = {
+    'demo@bizpilot.ai': 'Demo@12345',
+    'user@bizpilot.ai': 'User@12345',
+  };
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
       const normalizedEmail = email.trim().toLowerCase();
-      if (normalizedEmail === DEV_DEMO_EMAIL && password === DEV_DEMO_PASSWORD) {
+      const expectedPassword = DEMO_ACCOUNTS[normalizedEmail];
+      if (expectedPassword && password === expectedPassword) {
         setGuestSession(true);
         setIsGuest(true);
         setSession(guestSession() as unknown as Session);
