@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { AppShell } from '@/components/layout/app-shell';
 import { Toaster } from '@/components/ui/sonner';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -89,6 +90,7 @@ export default function App() {
       </AuthProvider>
       </ThemeProvider>
       <Toaster />
+      <Analytics />
     </BrowserRouter>
   );
 }
