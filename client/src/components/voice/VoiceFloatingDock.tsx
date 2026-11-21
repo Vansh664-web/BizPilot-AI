@@ -8,7 +8,11 @@ const langLabels = { auto: 'Auto', hi: 'हिंदी', en: 'EN' } as const;
 
 export function VoiceFloatingDock() {
   const v = useVoiceActions();
-  const [open, setOpen] = useState(true);
+  // On phones the expanded dock would cover the dashboard, so start collapsed
+  // and let the user open it from the small mic button.
+  const [open, setOpen] = useState(
+    () => typeof window === 'undefined' || window.innerWidth >= 768,
+  );
   const active = v.status === 'listening' || v.status === 'speaking';
   const mode = v.status === 'listening' ? 'listening' : v.status === 'speaking' ? 'speaking' : 'idle';
 
