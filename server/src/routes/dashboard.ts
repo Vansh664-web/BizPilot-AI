@@ -343,6 +343,197 @@ dashboardRouter.get('/dashboard', requireAuth, requireBusiness, validateQuery(da
         daysOverdue: Number(r.oldest_days ?? 0),
       }));
 
+    // --- Executive dashboard extras ---------------------------------------
+    const allCustomers = await fetchAllRows<{ id: string; name: string; is_active: boolean }>(
+      (from, to) =>
+        admin
+          .from('contacts')
+          .select('id, name, is_active')
+          .eq('business_id', businessId)
+          .eq('type', 'customer')
+          .order('id', { ascending: true })
+          .range(from, to),
+      'DASHBOARD_CUSTOMERS_FAILED',
+    );
+    const nameByIdAll = new Map(allCustomers.map((c) => [String(c.id), String(c.name)]));
+    const today = localISODate();
+
+    const allInvoices = await fetchAllRows<{
+      contact_id: string;
+      total: number;
+      taxable_total: number;
+      amount_paid: number;
+      balance: number;
+      due_date: string | null;
+      status: string;
+    }>(
+      (from, to) =>
+        admin
+          .from('invoices')
+          .select('invoice_id, contact_id, total, taxable_total, amount_paid, balance, due_date, status')
+          .eq('business_id', businessId)
+          .not('status', 'in', '(draft,cancelled)')
+          .order('invoice_id', { ascending: true })
+          .range(from, to),
+      'DASHBOARD_CASHFLOW_FAILED',
+    );
+
+    const paidAmount = round2(allInvoices.reduce((a, i) => a + Number(i.amount_paid ?? 0), 0));
+    const pendingAmount = round2(
+      allInvoices
+        .filter((i) => Number(i.balance ?? 0) > 0 && (!i.due_date || i.due_date >= today))
+        .reduce((a, i) => a + Number(i.balance ?? 0), 0),
+    );
+    const overdueAmount = round2(
+      allInvoices
+        .filter((i) => Number(i.balance ?? 0) > 0 && i.due_date && i.due_date < today)
+        .reduce((a, i) => a + Number(i.balance ?? 0), 0),
+    );
+    const invoiceTotal = paidAmount + pendingAmount + overdueAmount;
+    const cashFlow = {
+      paidAmount,
+      pendingAmount,
+      overdueAmount,
+      paidPct: invoiceTotal > 0 ? round2((paidAmount / invoiceTotal) * 100) : 0,
+      pendingPct: invoiceTotal > 0 ? round2((pendingAmount / invoiceTotal) * 100) : 0,
+      overduePct: invoiceTotal > 0 ? round2((overdueAmount / invoiceTotal) * 100) : 0,
+    };
+
+    const invoiceCountByContact = new Map<string, number>();
+    const revenueByContact = new Map<string, number>();
+    for (const inv of allInvoices) {
+      const cid = String(inv.contact_id);
+      invoiceCountByContact.set(cid, (invoiceCountByContact.get(cid) ?? 0) + 1);
+      revenueByContact.set(cid, (revenueByContact.get(cid) ?? 0) + Number(inv.taxable_total ?? 0));
+    }
+    const withOrders = [...invoiceCountByContact.values()].filter((n) => n > 0);
+    const repeatClients = withOrders.filter((n) => n >= 2).length;
+    const clients = {
+      active: allCustomers.filter((c) => c.is_active).length,
+      repeatRate: withOrders.length ? round2((repeatClients / withOrders.length) * 100) : 0,
+    };
+
+    const agingAll = await fetchAllRows<{ contact_id: string; party_name: string; outstanding: number; oldest_days: number }>(
+      (from, to) =>
+        admin
+          .from('v_receivables_aging')
+          .select('contact_id, party_name, outstanding, oldest_days')
+          .eq('business_id', businessId)
+          .order('outstanding', { ascending: false })
+          .range(from, to),
+      'DASHBOARD_RECEIVABLES_QUEUE_FAILED',
+    );
+    const overdueByContact = new Map(agingAll.map((a) => [String(a.contact_id), a]));
+    const topClients = [...revenueByContact.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([cid, revenue]) => {
+        const aging = overdueByContact.get(cid);
+        return {
+          id: cid,
+          name: nameByIdAll.get(cid) ?? aging?.party_name ?? 'Client',
+          revenue: round2(revenue),
+          outstanding: round2(Number(aging?.outstanding ?? 0)),
+          reliability: Number(aging?.oldest_days ?? 0) > 0 ? 'Needs follow-up' : 'Reliable',
+        };
+      });
+
+    const categoryRows = await fetchAllRows<{ category: string | null; revenue: number; gross_profit: number }>(
+      (from, to) =>
+        admin
+          .from('v_product_margins')
+          .select('category, revenue, gross_profit')
+          .eq('business_id', businessId)
+          .gt('units_sold', 0)
+          .order('product_id', { ascending: true })
+          .range(from, to),
+      'DASHBOARD_CATEGORIES_FAILED',
+    );
+    const categoryMap = new Map<string, { revenue: number; profit: number }>();
+    for (const row of categoryRows) {
+      const key = row.category || 'Other';
+      const cur = categoryMap.get(key) ?? { revenue: 0, profit: 0 };
+      cur.revenue += Number(row.revenue ?? 0);
+      cur.profit += Number(row.gross_profit ?? 0);
+      categoryMap.set(key, cur);
+    }
+    const categories = [...categoryMap.entries()]
+      .map(([name, v]) => ({ name, revenue: round2(v.revenue), profit: round2(v.profit) }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 6);
+
+    const stockRows = await fetchAllRows<{ current_stock: number; avg_cost: number }>(
+      (from, to) =>
+        admin
+          .from('products')
+          .select('current_stock, avg_cost')
+          .eq('business_id', businessId)
+          .eq('is_active', true)
+          .order('id', { ascending: true })
+          .range(from, to),
+      'DASHBOARD_STOCK_VALUE_FAILED',
+    );
+    const stockValue = round2(stockRows.reduce((a, p) => a + Number(p.current_stock ?? 0) * Number(p.avg_cost ?? 0), 0));
+    const optimalPct = stockRows.length
+      ? round2(((stockRows.length - kpis.lowStockCount) / stockRows.length) * 100)
+      : 100;
+    const inventoryHealth = { stockValue, optimalPct, lowStockCount: kpis.lowStockCount };
+
+    const recentInvoices = await fetchAllRows<{
+      id: string; invoice_no: string; date: string; total: number; status: string;
+      contacts: { name: string } | Array<{ name: string }> | null;
+    }>(
+      (from, to) =>
+        admin
+          .from('invoices')
+          .select('id, invoice_no, date, total, status, created_at, contacts(name)')
+          .eq('business_id', businessId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to),
+      'DASHBOARD_RECENT_SALES_FAILED',
+    );
+    const recentPurchases = await fetchAllRows<{
+      id: string; bill_no: string | null; date: string; total: number; status: string;
+      contacts: { name: string } | Array<{ name: string }> | null;
+    }>(
+      (from, to) =>
+        admin
+          .from('purchases')
+          .select('id, bill_no, date, total, status, created_at, contacts(name)')
+          .eq('business_id', businessId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to),
+      'DASHBOARD_RECENT_PURCHASES_FAILED',
+    );
+    const contactLabel = (value: unknown) => {
+      const c = Array.isArray(value) ? value[0] : value;
+      return (c as { name?: string } | null)?.name ?? '—';
+    };
+    const recentActivity = [
+      ...recentInvoices.slice(0, 6).map((i) => ({
+        id: i.id, reference: i.invoice_no, party: contactLabel(i.contacts),
+        date: i.date, amount: round2(Number(i.total ?? 0)),
+        type: 'sale' as const, status: i.status,
+      })),
+      ...recentPurchases.slice(0, 6).map((p) => ({
+        id: p.id, reference: p.bill_no ?? 'Bill', party: contactLabel(p.contacts),
+        date: p.date, amount: round2(Number(p.total ?? 0)),
+        type: 'purchase' as const, status: p.status,
+      })),
+    ].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
+
+    const receivablesQueue = agingAll
+      .filter((a) => Number(a.outstanding ?? 0) > 0.01)
+      .slice(0, 6)
+      .map((a) => ({
+        id: String(a.contact_id),
+        client: a.party_name,
+        outstanding: round2(Number(a.outstanding ?? 0)),
+        overdueDays: Number(a.oldest_days ?? 0),
+      }));
+
     const marginScore = kpis.marginPct <= 0 ? 0 : Math.min(kpis.marginPct * 10, 100);
     const stockScore = kpis.productCount > 0
       ? ((kpis.productCount - kpis.lowStockCount) / kpis.productCount) * 100
@@ -401,6 +592,13 @@ dashboardRouter.get('/dashboard', requireAuth, requireBusiness, validateQuery(da
       bestSelling,
       highestMargin,
       alerts: { lowStock, overdue },
+      inventoryHealth,
+      cashFlow,
+      clients,
+      categories,
+      topClients,
+      recentActivity,
+      receivablesQueue,
     });
   } catch (err) {
     next(err);

@@ -3,7 +3,7 @@ export const APP = {
   shortName: 'BizPilot',
   tagline: 'Your Business. Your Data. Your AI Growth Partner.',
   version: '1.0.0',
-  phase: 'Phase 10 · Production Ready',
+  phase: 'Phase 11 · Executive Intelligence',
 } as const;
 
 /**

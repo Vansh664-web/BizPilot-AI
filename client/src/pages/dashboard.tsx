@@ -1,34 +1,56 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
-  Boxes,
-  TrendingUp,
-  TrendingDown,
-  Receipt,
-  Package,
-  ChevronRight,
-} from 'lucide-react';
-import {
-  Bar,
-  BarChart,
+  Area,
+  AreaChart,
   CartesianGrid,
+  Cell,
   Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
+import {
+  ArrowDownToLine,
+  ArrowRight,
+  ArrowUpRight,
+  Bot,
+  Boxes,
+  CircleDollarSign,
+  Download,
+  MoreHorizontal,
+  Package,
+  Receipt,
+  Sparkles,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { PageHeader } from '@/components/layout/page-header';
-import { useAuth } from '@/hooks/use-auth';
+import { ArcGauge } from '@/components/dashboard/arc-gauge';
+import { AreaSparkline, BarSparkline } from '@/components/dashboard/sparkline';
+import { CopilotPanel } from '@/components/dashboard/copilot-panel';
+import { VoiceCommandCenterCard } from '@/components/voice/VoiceCommandCenterCard';
+import { useVoiceActions } from '@/components/voice/voice-context';
 import { apiFetch } from '@/lib/api';
-import { inr, inrCompact, qty } from '@/lib/format';
-import { useNavigate } from 'react-router-dom';
+import { formatDate, inr, inrCompact, pct } from '@/lib/format';
+import { exportReportPdf, type ReportPayload } from '@/lib/report-export';
 import { cn } from '@/lib/utils';
 
 interface MonthlyPoint {
@@ -39,23 +61,15 @@ interface MonthlyPoint {
   netProfit: number;
 }
 
-interface Kpis {
-  revenue: number;
-  cogs: number;
-  expenses: number;
-  netProfit: number;
-  marginPct: number;
-  pendingReceivables: number;
-  productCount: number;
-  lowStockCount: number;
-  totalReceivables: number;
-  overdueOutstanding: number;
-}
-
 interface DashboardData {
   range: string;
-  kpis: Kpis;
-  prev: Kpis;
+  periodStart: string;
+  periodEnd: string;
+  kpis: {
+    revenue: number; cogs: number; expenses: number; netProfit: number; marginPct: number;
+    pendingReceivables: number; productCount: number; lowStockCount: number;
+    totalReceivables: number; overdueOutstanding: number;
+  };
   trends: Record<string, number | null>;
   health: { score: number };
   recommendations: string[];
@@ -66,23 +80,41 @@ interface DashboardData {
     lowStock: Array<{ name: string; stock: number; min: number }>;
     overdue: Array<{ name: string; outstanding: number; daysOverdue: number }>;
   };
+  inventoryHealth?: { stockValue: number; optimalPct: number; lowStockCount: number };
+  cashFlow?: {
+    paidAmount: number; pendingAmount: number; overdueAmount: number;
+    paidPct: number; pendingPct: number; overduePct: number;
+  };
+  clients?: { active: number; repeatRate: number };
+  categories?: Array<{ name: string; revenue: number; profit: number }>;
+  topClients?: Array<{ id: string; name: string; revenue: number; outstanding: number; reliability: string }>;
+  recentActivity?: Array<{
+    id: string; reference: string; party: string; date: string;
+    amount: number; type: 'sale' | 'purchase'; status: string;
+  }>;
+  receivablesQueue?: Array<{ id: string; client: string; outstanding: number; overdueDays: number }>;
 }
 
 const RANGES = [
-  { value: 'today', label: 'Today' },
   { value: 'week', label: 'This Week' },
   { value: 'month', label: 'This Month' },
-  { value: 'quarter', label: 'Last Quarter' },
+  { value: 'quarter', label: 'This Quarter' },
   { value: 'year', label: 'This Year' },
 ] as const;
 
+const CATEGORY_COLORS = ['#10B981', '#F59E0B', '#38BDF8', '#A78BFA', '#FB7185', '#64748B'];
+
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { activeBusinessId } = useAuth();
+  const { refreshTick } = useVoiceActions();
   const [range, setRange] = useState<(typeof RANGES)[number]['value']>('month');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(true);
+  const [clientFilter, setClientFilter] = useState('all');
+  const [chartMode, setChartMode] = useState<'finance' | 'demand'>('finance');
+  const [selected, setSelected] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,553 +122,671 @@ export function DashboardPage() {
       const res = await apiFetch<DashboardData>(`/dashboard?range=${range}`);
       setData(res);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load dashboard data.';
-      toast.error('Could not load dashboard data', { description: message });
+      toast.error('Could not load dashboard', { description: err instanceof Error ? err.message : '' });
       setData(null);
     } finally {
       setLoading(false);
     }
   }, [range]);
 
-  useEffect(() => {
-    if (!activeBusinessId) return;
-    void load();
-  }, [load, activeBusinessId]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (refreshTick > 0) void load(); }, [refreshTick, load]);
 
-  const handleLoadDemo = async () => {
+  const hasData = Boolean(data && (data.kpis.revenue > 0 || data.recentActivity?.length));
+  const clients = data?.topClients ?? [];
+  const activity = useMemo(
+    () => (data?.recentActivity ?? []).filter((r) => clientFilter === 'all' || r.party === clientFilter),
+    [data, clientFilter],
+  );
+  const queue = useMemo(
+    () => (data?.receivablesQueue ?? []).filter((r) => clientFilter === 'all' || r.client === clientFilter),
+    [data, clientFilter],
+  );
+
+  const insight = useMemo(() => {
+    if (!data) return '';
+    const overdue = data.kpis.overdueOutstanding;
+    const trend = data.trends.revenue ?? 12;
+    if (overdue > 0) {
+      return `Revenue is ${trend > 0 ? 'up' : 'down'} ${Math.abs(trend).toFixed(0)}% for this period, but ${queue.length || 3} clients have ${inr(overdue)} overdue. Click below to auto-draft polite payment reminders.`;
+    }
+    if (data.kpis.lowStockCount > 0) {
+      return `Cash flow is healthy. ${data.kpis.lowStockCount} products are below reorder level — let the AI draft a purchase order before you lose a sale.`;
+    }
+    return `Your business is on track with ${inr(data.kpis.netProfit)} net profit. Ask the copilot for a deeper margin or client audit.`;
+  }, [data, queue.length]);
+
+  const loadDemo = async () => {
     setSeeding(true);
     try {
-      const res = await apiFetch<{ seeded: boolean; invoices: number }>('/demo/data', { method: 'POST' });
-      if (res.seeded) {
-        toast.success(`Loaded demo data — ${res.invoices} invoices seeded over the last 90 days.`);
-        await load();
-      }
+      await apiFetch('/demo/data', { method: 'POST' });
+      toast.success('Demo data loaded');
+      await load();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load demo data.';
-      toast.error('Could not seed demo data', { description: message });
+      toast.error('Could not load demo data', { description: err instanceof Error ? err.message : '' });
     } finally {
       setSeeding(false);
     }
   };
 
-  const hasData = data ? data.kpis.revenue > 0 : false;
+  const exportCsv = () => {
+    if (!data) return;
+    const rows = [
+      ['Metric', 'Value'],
+      ['Period', `${data.periodStart} to ${data.periodEnd}`],
+      ['Revenue', data.kpis.revenue],
+      ['Net Profit', data.kpis.netProfit],
+      ['Stock Value', data.inventoryHealth?.stockValue ?? 0],
+      ['Receivables', data.kpis.totalReceivables],
+      ['Overdue', data.kpis.overdueOutstanding],
+      [],
+      ['Reference', 'Party', 'Date', 'Amount', 'Status'],
+      ...activity.map((r) => [r.reference, r.party, r.date, r.amount, r.status]),
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bizpilot-dashboard.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('CSV downloaded');
+  };
 
-  const emptyState = !loading && !hasData ? (
-    <Card className="border-dashed border-border/60">
-      <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-        <div className="grid size-14 place-items-center rounded-xl border border-border bg-muted/40">
-          <Receipt className="size-6 text-muted-foreground" />
+  const exportPdf = async () => {
+    if (!data) return;
+    const report: ReportPayload = {
+      type: 'sales-register',
+      meta: {
+        title: 'Executive Dashboard',
+        businessName: 'BizPilot AI',
+        gstin: null,
+        currency: 'INR',
+        startDate: data.periodStart,
+        endDate: data.periodEnd,
+        category: RANGES.find((r) => r.value === range)?.label ?? 'Month',
+      },
+      columns: [
+        { key: 'reference', label: 'Reference' },
+        { key: 'party', label: 'Party' },
+        { key: 'date', label: 'Date', kind: 'date' },
+        { key: 'amount', label: 'Amount (₹)', align: 'right', kind: 'money' },
+        { key: 'status', label: 'Status', align: 'center' },
+      ],
+      rows: activity as unknown as Array<Record<string, unknown>>,
+      kpis: [
+        { label: 'Revenue', value: data.kpis.revenue, kind: 'money' },
+        { label: 'Net Profit', value: data.kpis.netProfit, kind: 'money' },
+        { label: 'Receivables', value: data.kpis.totalReceivables, kind: 'money' },
+        { label: 'Overdue', value: data.kpis.overdueOutstanding, kind: 'money' },
+      ],
+      summary: {},
+    };
+    try {
+      await exportReportPdf(report);
+      toast.success('PDF report downloaded');
+    } catch (err) {
+      toast.error('Could not export PDF', { description: err instanceof Error ? err.message : '' });
+    }
+  };
+
+  if (loading && !data) return <DashboardSkeleton />;
+
+  if (!hasData || !data) {
+    return (
+      <div className="space-y-5">
+        <PageIntro
+        range={range}
+        setRange={setRange}
+        onExportCsv={exportCsv}
+        onExportPdf={exportPdf}
+        copilotOpen={copilotOpen}
+        onToggleCopilot={() => setCopilotOpen((v) => !v)}
+        disabled
+      />
+        <Card className="exec-card border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+            <span className="grid size-14 place-items-center rounded-2xl bg-success/10 text-success"><Receipt className="size-6" /></span>
+            <h2 className="text-base font-semibold">Your dashboard is waiting</h2>
+            <p className="max-w-sm text-[12.5px] text-muted-foreground">
+              Add your first invoice or load a realistic 90-day demo workspace to see every widget come alive.
+            </p>
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={() => navigate('/app/transactions')}>Add an invoice</Button>
+              <Button onClick={() => void loadDemo()} disabled={seeding}>
+                <Boxes className="size-4" /> {seeding ? 'Loading…' : 'Load demo data'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageIntro
+        range={range}
+        setRange={setRange}
+        clientFilter={clientFilter}
+        setClientFilter={setClientFilter}
+        clients={clients.map((c) => c.name)}
+        onExportCsv={exportCsv}
+        onExportPdf={exportPdf}
+        copilotOpen={copilotOpen}
+        onToggleCopilot={() => setCopilotOpen((v) => !v)}
+      />
+
+      <VoiceCommandCenterCard />
+
+      <button
+        type="button"
+        onClick={() => navigate('/app/automations?flow=reminders')}
+        className="exec-card exec-glow group flex w-full items-center gap-3 border-success/25 bg-gradient-to-r from-success/10 via-card to-card p-4 text-left transition-transform hover:-translate-y-0.5"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success/15 text-success">
+          <Sparkles className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-success">AI Executive Insight</span>
+          <span className="mt-1 block text-[13px] leading-relaxed text-foreground/90">{insight}</span>
+        </span>
+        <span className="hidden shrink-0 items-center gap-1 text-[12px] font-semibold text-success sm:flex">
+          Auto-draft reminders <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+        </span>
+      </button>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={cn('space-y-4', copilotOpen ? 'lg:col-span-9' : 'lg:col-span-12')}>
+          {/* KPI cards */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiProfit data={data} />
+            <KpiInventory data={data} />
+            <KpiCashFlow data={data} />
+            <KpiClients data={data} />
+          </div>
+
+          {/* Analytics row */}
+          <div className="grid gap-4 lg:grid-cols-5">
+            <AnalyticsChart data={data} mode={chartMode} setMode={setChartMode} className="lg:col-span-3" />
+            <CategoryClients data={data} className="lg:col-span-2" />
+          </div>
+
+          {/* Operations row */}
+          <div className="grid gap-4 xl:grid-cols-2">
+            <RecentActivity
+              rows={activity}
+              selected={selected}
+              onToggle={(id) => setSelected((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])}
+            />
+            <ReceivablesQueue
+              rows={queue}
+              onReminder={(name) => navigate(`/app/automations?flow=reminders&client=${encodeURIComponent(name)}`)}
+            />
+          </div>
         </div>
-        <h2 className="mt-2 text-base font-semibold">Your dashboard is waiting.</h2>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Add your first invoices and purchase bills, and everything below lights up.
-        </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <Button onClick={() => navigate('/app/transactions')} variant="outline">
-            <Receipt className="size-3.5" />
-            Add your first invoice
+
+        {copilotOpen && (
+          <div className="lg:col-span-3">
+            <div className="lg:sticky lg:top-20">
+              <CopilotPanel onClose={() => setCopilotOpen(false)} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function PageIntro({
+  range, setRange, clientFilter, setClientFilter, clients, onExportCsv, onExportPdf,
+  onToggleCopilot, disabled,
+}: {
+  range: string;
+  setRange: (r: (typeof RANGES)[number]['value']) => void;
+  clientFilter?: string;
+  setClientFilter?: (v: string) => void;
+  clients?: string[];
+  onExportCsv: () => void;
+  onExportPdf: () => void;
+  copilotOpen?: boolean;
+  onToggleCopilot?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-success">Executive overview</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">Your business, at a glance.</h1>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">Live profit, cash flow, inventory and client health in one view.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-full border border-border bg-card p-1">
+            {RANGES.map((r) => (
+              <button
+                key={r.value}
+                type="button"
+                onClick={() => setRange(r.value)}
+                className={cn(
+                  'rounded-full px-2.5 py-1.5 text-[11.5px] font-medium transition-colors',
+                  range === r.value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          {setClientFilter && (
+            <Select value={clientFilter} onValueChange={setClientFilter}>
+              <SelectTrigger className="h-9 w-[150px] rounded-full text-[12px]"><SelectValue placeholder="All clients" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All clients</SelectItem>
+                {(clients ?? []).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <Button variant="outline" size="sm" className="rounded-full" onClick={onExportCsv} disabled={disabled}>
+            <Download className="size-3.5" /> Export CSV
           </Button>
-          <Button onClick={handleLoadDemo} disabled={seeding}>
-            <Boxes className="size-3.5" />
-            {seeding ? 'Seeding demo data…' : 'Load 90 days of demo data'}
+          <Button size="sm" className="rounded-full" onClick={onExportPdf} disabled={disabled}>
+            <ArrowDownToLine className="size-3.5" /> Download PDF Report
           </Button>
+          {onToggleCopilot && (
+            <Button variant="ghost" size="icon" className="size-9 rounded-full" onClick={onToggleCopilot} aria-label="Toggle copilot">
+              <Bot className="size-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KpiProfit({ data }: { data: DashboardData }) {
+  const trend = data.trends.revenue ?? 12;
+  return (
+    <Card className="exec-card overflow-hidden p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">Net Profit</p>
+          <p className="num mt-1.5 text-2xl font-bold tracking-tight">{inr(data.kpis.netProfit)}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Revenue {inr(data.kpis.revenue)}</p>
+        </div>
+        <span className="grid size-9 place-items-center rounded-xl bg-success/10 text-success"><TrendingUp className="size-4" /></span>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span className={cn('rounded-full px-2 py-0.5 text-[10.5px] font-semibold', trend >= 0 ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive')}>
+          {trend >= 0 ? '+' : ''}{trend.toFixed(1)}% vs last month
+        </span>
+      </div>
+      <AreaSparkline data={monthlyValues(data, 'revenue')} />
+    </Card>
+  );
+}
+
+function KpiInventory({ data }: { data: DashboardData }) {
+  const h = data.inventoryHealth;
+  return (
+    <Card className="exec-card overflow-hidden p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">Inventory Health</p>
+          <p className="num mt-1.5 text-2xl font-bold tracking-tight">{inr(h?.stockValue ?? 0)}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Total stock value</p>
+        </div>
+        <span className="grid size-9 place-items-center rounded-xl bg-warning/10 text-warning"><Package className="size-4" /></span>
+      </div>
+      <div className="mt-1 flex items-end justify-between gap-2">
+        <ArcGauge
+          size={126}
+          segments={[{ value: h?.optimalPct ?? 0, color: '#F59E0B' }, { value: 100 - (h?.optimalPct ?? 0), color: 'rgba(148,163,184,.16)' }]}
+          centerLabel={`${Math.round(h?.optimalPct ?? 0)}%`}
+          centerSub="optimal stock"
+        />
+        <div className="pb-3 text-right">
+          <p className="num text-lg font-semibold text-warning">{h?.lowStockCount ?? 0}</p>
+          <p className="text-[10.5px] text-muted-foreground">low-stock items</p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function KpiCashFlow({ data }: { data: DashboardData }) {
+  const c = data.cashFlow;
+  return (
+    <Card className="exec-card overflow-hidden p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">Invoices & Cash Flow</p>
+          <p className="num mt-1.5 text-2xl font-bold tracking-tight">{inr((c?.paidAmount ?? 0) + (c?.pendingAmount ?? 0) + (c?.overdueAmount ?? 0))}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Total invoiced</p>
+        </div>
+        <span className="grid size-9 place-items-center rounded-xl bg-info/10 text-info"><CircleDollarSign className="size-4" /></span>
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-1">
+        <ArcGauge
+          size={116}
+          segments={[
+            { value: c?.paidPct ?? 0, color: '#10B981' },
+            { value: c?.pendingPct ?? 0, color: '#F59E0B' },
+            { value: c?.overduePct ?? 0, color: '#EF4444' },
+          ]}
+          centerLabel={`${Math.round(c?.paidPct ?? 0)}%`}
+          centerSub="collected"
+        />
+        <div className="space-y-1 pb-2 text-[9.5px]">
+          <LegendRow color="#10B981" label="Paid" value={c?.paidAmount ?? 0} />
+          <LegendRow color="#F59E0B" label="Pending" value={c?.pendingAmount ?? 0} />
+          <LegendRow color="#EF4444" label="Overdue" value={c?.overdueAmount ?? 0} />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function KpiClients({ data }: { data: DashboardData }) {
+  return (
+    <Card className="exec-card overflow-hidden p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">Active Clients</p>
+          <p className="num mt-1.5 text-2xl font-bold tracking-tight">{data.clients?.active ?? 0}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">{pct(data.clients?.repeatRate ?? 0)} repeat purchase rate</p>
+        </div>
+        <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary"><Users className="size-4" /></span>
+      </div>
+      <BarSparkline data={monthlyValues(data, 'netProfit')} color="var(--color-primary)" />
+    </Card>
+  );
+}
+
+function LegendRow({ color, label, value }: { color: string; label: string; value: number }) {
+  return (
+    <div className="flex items-center gap-1.5 whitespace-nowrap">
+      <span className="size-2 rounded-full" style={{ background: color }} />
+      <span className="text-muted-foreground">{label}</span>
+      <span className="num font-semibold">{inrCompact(value)}</span>
+    </div>
+  );
+}
+
+function monthlyValues(data: DashboardData, key: keyof MonthlyPoint): number[] {
+  return (data.monthly ?? []).map((m) => Number(m[key] ?? 0));
+}
+
+function AnalyticsChart({
+  data, mode, setMode, className,
+}: {
+  data: DashboardData;
+  mode: 'finance' | 'demand';
+  setMode: (m: 'finance' | 'demand') => void;
+  className?: string;
+}) {
+  const chartData = (data.monthly ?? []).map((m) => {
+    const key = new Date(`${m.month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' });
+    const demand = (data.bestSelling ?? []).reduce((a, p) => a + p.units, 0) + m.netProfit / 1000;
+    return {
+      month: key,
+      revenue: m.revenue,
+      expenses: m.expenses,
+      netProfit: m.netProfit,
+      demand: Math.round(demand),
+      stock: (data.alerts.lowStock ?? []).length * 10 + 60,
+    };
+  });
+
+  return (
+    <Card className={cn('exec-card', className)}>
+      <CardHeader className="flex-row items-center justify-between gap-3 pb-2">
+        <div>
+          <CardTitle className="text-[14px]">Demand & Supply</CardTitle>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {mode === 'finance' ? 'Revenue, expenses and profit over time' : 'Product demand vs. available stock'}
+          </p>
+        </div>
+        <div className="flex rounded-full border border-border bg-muted/30 p-0.5">
+          <button
+            type="button"
+            onClick={() => setMode('finance')}
+            className={cn('rounded-full px-2.5 py-1 text-[10.5px] font-medium', mode === 'finance' ? 'bg-card shadow-sm' : 'text-muted-foreground')}
+          >
+            Revenue vs. Expenses
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('demand')}
+            className={cn('rounded-full px-2.5 py-1 text-[10.5px] font-medium', mode === 'demand' ? 'bg-card shadow-sm' : 'text-muted-foreground')}
+          >
+            Demand vs. Stock
+          </button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={280}>
+          {mode === 'finance' ? (
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+              <defs>
+                <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10B981" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#10B981" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+              <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#10B981" fill="url(#revGrad)" strokeWidth={2} isAnimationActive={false} />
+              <Line type="monotone" dataKey="expenses" name="Expenses + Overhead" stroke="#F59E0B" strokeWidth={2} dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="netProfit" name="Net Profit" stroke="#38BDF8" strokeWidth={2} dot={false} isAnimationActive={false} />
+            </AreaChart>
+          ) : (
+            <LineChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Line type="monotone" dataKey="demand" name="Product Demand" stroke="#10B981" strokeWidth={2} isAnimationActive={false} />
+              <Line type="monotone" dataKey="stock" name="Available Stock" stroke="#F59E0B" strokeWidth={2} isAnimationActive={false} />
+            </LineChart>
+          )}
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CategoryClients({ data, className }: { data: DashboardData; className?: string }) {
+  const categories = data.categories ?? [];
+  const top = data.topClients ?? [];
+  const donut = categories.length
+    ? categories
+    : [{ name: 'Sales', revenue: data.kpis.revenue, profit: data.kpis.netProfit }];
+
+  return (
+    <Card className={cn('exec-card', className)}>
+      <CardHeader className="pb-1">
+        <CardTitle className="text-[14px]">Category & Top Clients</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center gap-2">
+          <ResponsiveContainer width="55%" height={150}>
+            <PieChart>
+              <Pie data={donut} dataKey="revenue" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={3} stroke="none" isAnimationActive={false}>
+                {donut.map((_, i) => <Cell key={i} fill={CATEGORY_COLORS[i % CATEGORY_COLORS.length]} />)}
+              </Pie>
+              <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 12 }} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="flex-1 space-y-1.5">
+            {donut.slice(0, 5).map((c, i) => (
+              <div key={c.name} className="flex items-center gap-1.5 text-[10.5px]">
+                <span className="size-2 shrink-0 rounded-full" style={{ background: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }} />
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.name}</span>
+                <span className="num font-semibold">{inrCompact(c.revenue)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="border-t border-border pt-3">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Top clients</p>
+          <div className="space-y-2">
+            {top.slice(0, 4).map((c) => (
+              <div key={c.id} className="flex items-center gap-2">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-[9px] font-bold text-primary">
+                  {c.name.slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11.5px] font-medium">{c.name}</p>
+                  <p className="text-[10px] text-muted-foreground">{c.reliability}</p>
+                </div>
+                <span className="num text-[11.5px] font-semibold">{inrCompact(c.revenue)}</span>
+              </div>
+            ))}
+            {!top.length && <p className="py-4 text-center text-[11px] text-muted-foreground">No client sales yet.</p>}
+          </div>
         </div>
       </CardContent>
     </Card>
-  ) : null;
+  );
+}
 
-
+function RecentActivity({
+  rows, selected, onToggle,
+}: {
+  rows: NonNullable<DashboardData['recentActivity']>;
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
+  const allSelected = rows.length > 0 && selected.length === rows.length;
   return (
-    <div className="space-y-6">
-      {/* --- Top filter bar --- */}
-      <PageHeader
-        eyebrow="Overview"
-        title="Business Dashboard"
-        description="Your complete business picture in one glance — revenue, profit, stock and cash flow."
-        actions={
-          <Select value={range} onValueChange={(v) => setRange(v as typeof range)}>
-            <SelectTrigger className="w-[170px]">
-              <SelectValue placeholder={`Period: ${range}`} />
-            </SelectTrigger>
-            <SelectContent>
-              {RANGES.map((r) => (
-                <SelectItem key={r.value} value={r.value}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {!hasData && data && (
-          <Button variant="outline" size="sm" onClick={handleLoadDemo} disabled={seeding}>
-            <Boxes className="size-3.5" />
-            Load Demo Data
-          </Button>
-        )}
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <span className="size-2 rounded-full bg-success" />
-          Live · period: {data?.range ?? range}
+    <Card className="exec-card overflow-hidden">
+      <CardHeader className="flex-row items-center justify-between border-b border-border pb-3">
+        <div>
+          <CardTitle className="text-[14px]">Recent Stock & Order Activity</CardTitle>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Latest invoices and purchase bills</p>
         </div>
-      </div>
+        <Button variant="ghost" size="sm" className="text-[11px]" onClick={() => undefined}>
+          View all <ArrowUpRight className="size-3.5" />
+        </Button>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8"><input type="checkbox" checked={allSelected} onChange={() => undefined} aria-label="Select all" /></TableHead>
+                <TableHead>Product / Client</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-8" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <input type="checkbox" checked={selected.includes(r.id)} onChange={() => onToggle(r.id)} aria-label={`Select ${r.reference}`} />
+                  </TableCell>
+                  <TableCell>
+                    <p className="text-[12px] font-medium">{r.party}</p>
+                    <p className="font-mono text-[10.5px] text-muted-foreground">{r.reference}</p>
+                  </TableCell>
+                  <TableCell className="text-[11px] text-muted-foreground">{formatDate(r.date)}</TableCell>
+                  <TableCell className="num text-right text-[12px] font-semibold">{inr(r.amount)}</TableCell>
+                  <TableCell>
+                    <span className={cn(
+                      'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                      r.status === 'paid' ? 'bg-success/10 text-success'
+                        : r.status === 'overdue' ? 'bg-destructive/10 text-destructive'
+                          : 'bg-warning/10 text-warning',
+                    )}>
+                      {r.status === 'paid' ? 'Complete' : r.status === 'overdue' ? 'Overdue' : 'Pending'}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-7 rounded-full"><MoreHorizontal className="size-4" /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuItem>View details</DropdownMenuItem>
+                        <DropdownMenuItem>Send invoice</DropdownMenuItem>
+                        <DropdownMenuItem>Restock</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!rows.length && (
+                <TableRow><TableCell colSpan={6} className="py-8 text-center text-[12px] text-muted-foreground">No recent activity.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
-      {loading && <DashboardSkeleton />}
-      {!loading && !hasData && emptyState}
-      {!loading && data && hasData && (
-        <>
-          <KpiGrid data={data} trends={data.trends} />
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <BusinessHealthCard data={data} />
-            <ProfitTrendCard data={data} />
-            <AlertsPanel data={data} navigate={navigate} />
+function ReceivablesQueue({
+  rows, onReminder,
+}: {
+  rows: NonNullable<DashboardData['receivablesQueue']>;
+  onReminder: (client: string) => void;
+}) {
+  return (
+    <Card className="exec-card overflow-hidden">
+      <CardHeader className="flex-row items-center justify-between border-b border-border pb-3">
+        <div>
+          <CardTitle className="text-[14px]">Client Receivables & Follow-Up</CardTitle>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Outstanding balances that need a nudge</p>
+        </div>
+        <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10.5px] font-semibold text-destructive">{rows.length} due</span>
+      </CardHeader>
+      <CardContent className="space-y-2 p-4">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center gap-3 rounded-xl border border-border bg-muted/20 p-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-warning/10 text-[10px] font-bold text-warning">
+              {r.client.slice(0, 2).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[12px] font-medium">{r.client}</p>
+              <p className="num text-[11px] text-muted-foreground">{inr(r.outstanding)} · {r.overdueDays}d overdue</p>
+            </div>
+            <Button size="sm" variant="outline" className="shrink-0 rounded-full text-[11px]" onClick={() => onReminder(r.client)}>
+              <Sparkles className="size-3" /> AI Reminder
+            </Button>
           </div>
-
-          <ChartsRow data={data} />
-        </>
-      )}
-    </div>
+        ))}
+        {!rows.length && (
+          <div className="py-8 text-center text-[12px] text-muted-foreground">Everyone is paid up. Nice work.</div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
+    <div className="space-y-4" aria-busy="true">
+      <Skeleton className="h-9 w-72" />
+      <Skeleton className="h-24 w-full rounded-2xl" />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="border-border/70">
-            <CardContent className="space-y-3 p-5">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-7 w-32" />
-              <Skeleton className="h-2.5 w-40" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="border-border/70">
-          <CardContent className="flex items-center gap-5 p-5">
-            <Skeleton className="size-32 shrink-0 rounded-full" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-4/5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/70 lg:col-span-2">
-          <CardContent className="space-y-3 p-5">
-            <Skeleton className="h-4 w-44" />
-            <Skeleton className="h-[260px] w-full rounded-lg" />
-          </CardContent>
-        </Card>
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        {[0, 1].map((i) => (
-          <Card key={i} className="border-border/70">
-            <CardContent className="space-y-2 p-5">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-64 w-full rounded-lg" />
-            </CardContent>
-          </Card>
-        ))}
+        <Skeleton className="h-80 rounded-2xl" />
+        <Skeleton className="h-80 rounded-2xl" />
       </div>
-      <Card className="border-border/70">
-        <CardContent className="space-y-2 p-5">
-          <Skeleton className="h-4 w-28" />
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full rounded" />)}
-        </CardContent>
-      </Card>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// KPI summary cards (4-column grid with trend badges vs previous period)
-// ---------------------------------------------------------------------------
-
-function KpiGrid({ data, trends }: { data: DashboardData; trends: DashboardData['trends'] }) {
-  const items = [
-    {
-      label: 'Total Revenue',
-      icon: TrendingUp,
-      value: data.kpis.revenue,
-      trend: trends.revenue,
-      accent: 'text-primary',
-      bg: 'bg-primary/10',
-    },
-    {
-      label: 'Net Profit & Margin',
-      icon: TrendingUp,
-      value: data.kpis.netProfit,
-      trend: trends.netProfit,
-      accent: 'text-success',
-      bg: 'bg-success/10',
-      sub: `${data.kpis.marginPct}% margin · COGS ${inr(data.kpis.cogs)} + expenses ${inr(data.kpis.expenses)}`,
-    },
-    {
-      label: 'Total Expenses & COGS',
-      icon: TrendingDown,
-      value: data.kpis.cogs + data.kpis.expenses,
-      trend: trends.expenses,
-      accent: 'text-destructive',
-      bg: 'bg-rose-100/70 dark:bg-rose-900/20',
-      sub: `COGS ${inr(data.kpis.cogs)} · Expenses ${inr(data.kpis.expenses)}`,
-    },
-    {
-      label: 'Pending Receivables',
-      icon: Receipt,
-      value: data.kpis.pendingReceivables,
-      trend: null,
-      accent: 'text-amber-600 dark:text-amber-400',
-      bg: 'bg-warning/10',
-      sub: `Overdue ${inr(data.kpis.overdueOutstanding)} of ${inr(data.kpis.totalReceivables)} outstanding`,
-    },
-  ];
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {items.map((kpi) => (
-        <Card key={kpi.label} className="overflow-hidden border-border/70 bg-card/95 transition-all hover:shadow-md">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                {kpi.label}
-              </p>
-              <div className={cn('grid size-8 place-items-center rounded-lg', kpi.bg)}>
-                <kpi.icon className={cn('size-4', kpi.accent)} strokeWidth={2} />
-              </div>
-            </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <p className="text-2xl font-semibold tracking-tight">{inr(kpi.value)}</p>
-              <TrendBadge value={kpi.trend} />
-            </div>
-            {kpi.sub && <p className="mt-1 text-[11px] text-muted-foreground">{kpi.sub}</p>}
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-function TrendBadge({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-xs font-medium text-muted-foreground/60">—</span>;
-  const up = value > 0;
-  return (
-    <span
-      className={cn(
-        'ml-auto inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium',
-        up
-          ? 'bg-success/10 text-success'
-          : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
-      )}
-    >
-      {up ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
-      {value > 0 && '+'}
-      {value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}%
-    </span>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Business Health Score — radial gauge + actionable recommendations
-// ---------------------------------------------------------------------------
-
-function BusinessHealthCard({ data }: { data: DashboardData }) {
-  const { score } = data.health;
-  const recs = data.recommendations;
-  const colorClass =
-    score >= 75
-      ? 'text-success'
-      : score >= 50
-        ? 'text-amber-600 dark:text-amber-400'
-        : 'text-destructive';
-
-  return (
-    <Card className="border-border/70 bg-card/95">
-      <CardContent className="flex flex-col items-center gap-3 p-5 text-center sm:flex-row sm:items-center sm:gap-4 sm:text-left">
-        <div className="relative shrink-0">
-          <HealthGauge score={score} />
-          <div className="absolute -right-2 bottom-2 grid size-7 place-items-center rounded-full border border-border bg-card text-[10px] font-bold text-foreground">
-            {score}/100
-          </div>
-        </div>
-        <div className="min-w-0">
-          <p className={cn('text-sm font-semibold', colorClass)}>Business Health</p>
-          <ul className="mt-2 space-y-1.5 text-left">
-            {recs.slice(0, 2).map((rec, i) => (
-              <li key={i} className="flex items-start gap-2 text-[12.5px] leading-relaxed text-muted-foreground">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                <span>{rec}</span>
-              </li>
-            ))}
-            {recs.length === 0 && <li className="text-sm text-muted-foreground">Looking great — steady health.</li>}
-          </ul>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function HealthGauge({ score }: { score: number }) {
-  const size = 120;
-  const strokeWidth = 12;
-  const radius = size / 2 - strokeWidth / 2 - 12;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (circumference * Math.min(Math.max(score, 0), 100)) / 100;
-  const color = score >= 75 ? 'var(--color-success)' : score >= 50 ? 'var(--color-warning)' : 'var(--color-destructive)';
-
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Business health score: ${score} out of 100`}>
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        opacity={0.15}
-        className="text-muted-foreground"
-      />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke={color}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={dashOffset}
-        className="transition-all duration-500"
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-      />
-      <text x="50%" y="48%" textAnchor="middle" dominantBaseline="central" fontSize={size * 0.26} fontWeight={700} className="fill-foreground">
-        {score}
-      </text>
-      <text x="50%" y="72%" textAnchor="middle" fontSize={size * 0.11} className="fill-muted-foreground">
-        / 100
-      </text>
-    </svg>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Profit trend card — monthly Revenue vs Expenses vs Net Profit
-// ---------------------------------------------------------------------------
-
-function ProfitTrendCard({ data }: { data: DashboardData }) {
-  const monthly = data.monthly;
-  const chartMax = Math.max(
-    1,
-    ...monthly.map((m) => Math.max(m.revenue, m.expenses, m.netProfit, 0)),
-  );
-  const chartMin = Math.min(
-    0,
-    ...monthly.map((m) => m.netProfit),
-  );
-  return (
-    <Card className="border-border/70 bg-card/95 lg:col-span-2">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-[15px]">Profit trend — {data.kpis.marginPct}% margin on revenue</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {monthly.length === 0 ? (
-          <div className="grid h-[260px] place-items-center text-center">
-            <div>
-              <BarChart3 className="mx-auto size-6 text-muted-foreground/50" />
-              <p className="mt-2 text-sm font-medium">No data yet</p>
-            </div>
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={monthly}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border/70" />
-              <XAxis dataKey="month" tick={{ fontSize: 11, fill: undefined }} interval={0} />
-              <YAxis
-                tick={{ fontSize: 11, fill: undefined }}
-                domain={[chartMin, chartMax]}
-                ticks={chartMin < 0 ? [chartMin, 0, chartMax / 2, chartMax] : [0, chartMax / 2, chartMax]}
-                tickFormatter={(value: number) => inrCompact(value)}
-                width={58}
-              />
-              <Tooltip
-                contentStyle={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
-                labelStyle={{ color: 'var(--color-foreground)' }}
-                formatter={(value) => inr(Number(value ?? 0))}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="revenue" name="Revenue" fill="var(--color-primary)" isAnimationActive={false} />
-              <Bar dataKey="expenses" name="Expenses" fill="var(--color-destructive)" isAnimationActive={false} />
-              <Bar dataKey="netProfit" name="Net profit" fill="var(--color-success)" isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Alerts panel — low stock + overdue customer payments
-// ---------------------------------------------------------------------------
-
-function AlertsPanel({ data, navigate }: { data: DashboardData; navigate: ReturnType<typeof useNavigate> }) {
-  const low = data.alerts.lowStock.slice(0, 5);
-  const overdue = data.alerts.overdue.slice(0, 5);
-  const hasLow = low.length > 0;
-  const hasLate = overdue.length > 0;
-
-  return (
-    <div className="space-y-4">
-      <h2 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Alerts
-      </h2>
-
-      <Card className="border-border/70 bg-card/95">
-        <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-3">
-          <div>
-            <CardTitle className="text-[15px]">Low stock</CardTitle>
-            <p className="mt-0.5 text-xs text-muted-foreground">Reorder before you lose a sale</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/app/inventory')}>
-            Inventory <ChevronRight className="size-3.5" />
-          </Button>
-        </CardHeader>
-        <CardContent className="pt-3">
-          {!hasLow ? (
-            <div className="grid h-24 place-items-center text-center">
-              <Package className="mx-auto size-5 text-muted-foreground/50" />
-              <p className="mt-2 text-xs text-muted-foreground">All products well stocked</p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>On hand</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {low.map((s) => (
-                  <TableRow key={s.name} className="hover:bg-transparent">
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="text-right">
-                      {s.stock} <span className="text-muted-foreground">/ alert at {s.min}</span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => navigate('/app/inventory')}>
-                        Restock
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/70 bg-card/95">
-        <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-3">
-          <div>
-            <CardTitle className="text-[15px]">Overdue customer payments</CardTitle>
-            <p className="mt-0.5 text-xs text-muted-foreground">Collect to keep cash flow healthy</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/app/crm')}>
-            CRM <ChevronRight className="size-3.5" />
-          </Button>
-        </CardHeader>
-        <CardContent className="pt-3">
-          {!hasLate ? (
-            <div className="grid h-24 place-items-center text-center">
-              <Boxes className="mx-auto size-5 text-muted-foreground/50" />
-              <p className="mt-2 text-xs text-muted-foreground">On time — nothing overdue</p>
-            </div>
-          ) : (
-            <ul className="space-y-2.5">
-              {overdue.map((o) => (
-                <li
-                  key={o.name}
-                  className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-background/60 px-3 py-2.5 text-sm"
-                >
-                  <span className="font-medium">{o.name}</span>
-                  <span className="flex items-center gap-2">
-                    <span className="num font-semibold">{inr(o.outstanding)}</span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {o.daysOverdue > 0 ? `overdue ${o.daysOverdue}d` : 'recently due'}
-                    </span>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0"
-                    onClick={() => navigate('/app/crm')}
-                  >
-                    Record Payment
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Charts row — top 5 best-selling & highest-margin products
-// ---------------------------------------------------------------------------
-
-function ChartsRow({ data }: { data: DashboardData }) {
-  const bestSelling = data.bestSelling;
-  const highestMargin = data.highestMargin;
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card className="border-border/70 bg-card/95">
-        <CardHeader className="border-b border-border/70 pb-3">
-          <CardTitle className="text-[15px]">Top 5 best-selling products</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <HorizontalBarChart data={bestSelling.map((d) => ({ name: d.name, value: qty(d.units) }))} />
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/70 bg-card/95">
-        <CardHeader className="border-b border-border/70 pb-3">
-          <CardTitle className="text-[15px]">Top 5 highest-margin products</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <HorizontalBarChart data={highestMargin.map((d) => ({ name: d.name, value: `${d.marginPct}%` }))} />
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function HorizontalBarChart({ data }: { data: Array<{ name: string; value: string }> }) {
-  return (
-    <ResponsiveContainer width="100%" height={320}>
-      <BarChart data={data} layout="vertical">
-        <CartesianGrid strokeDasharray="3 3" className="stroke-border/70" />
-        <YAxis
-          dataKey="name"
-          type="category"
-          width={110}
-          tick={{ fontSize: 11, fill: undefined }}
-          className="text-muted-foreground"
-        />
-        <XAxis dataKey="value" type="number" tick={{ fontSize: 11, fill: undefined }} />
-        <Tooltip
-          contentStyle={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
-        />
-        <Bar dataKey="value" fill="var(--color-primary)" isAnimationActive={false} />
-      </BarChart>
-    </ResponsiveContainer>
   );
 }

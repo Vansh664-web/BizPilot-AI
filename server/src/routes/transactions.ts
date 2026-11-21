@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
 import { localISODate } from '../lib/date';
 import { computeLine, round2, round4 } from '../lib/money';
+import { indexAsync, transactionChunk } from '../services/ragService';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody, validateQuery } from '../middleware/validate';
@@ -75,7 +76,7 @@ async function requireContact(
 ) {
   const { data, error } = await admin
     .from('contacts')
-    .select('id, type')
+    .select('id, type, name')
     .eq('id', contactId)
     .eq('business_id', businessId)
     .maybeSingle();
@@ -254,7 +255,7 @@ transactionsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 
     const ctx = getContext(req);
     const admin = requireAdminClient();
     const body = req.body as z.infer<typeof createSchema>;
-    await requireContact(admin, ctx.businessId, body.contact_id, body.type === 'sale' ? 'customer' : 'supplier');
+    const contact = await requireContact(admin, ctx.businessId, body.contact_id, body.type === 'sale' ? 'customer' : 'supplier');
     const products = await getProducts(admin, ctx.businessId, body.items.map((i) => i.product_id));
     const missingProduct = body.items.find((item) => !products.has(item.product_id));
     if (missingProduct) {
@@ -351,6 +352,7 @@ transactionsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 
           notes: `Freight outward: ${docNo}`,
         });
       }
+      indexAsync(ctx.businessId, [transactionChunk({ ...data, total, amount_paid: amountPaid, balance: round2(total - amountPaid), status, contacts: [{ name: contact.name }] })]);
       res.status(201).json({ type: 'sale', id: data.id, invoice_number: docNo });
     } else {
       const { data, error } = await admin
@@ -400,6 +402,7 @@ transactionsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 
           landed_unit_cost: round4(computed.cogs / item.qty),
         })),
       );
+      indexAsync(ctx.businessId, [transactionChunk({ ...data, total, amount_paid: amountPaid, balance: round2(total - amountPaid), status, contacts: [{ name: contact.name }] })]);
       res.status(201).json({ type: 'purchase', id: data.id, invoice_number: docNo });
     }
   } catch (err) {

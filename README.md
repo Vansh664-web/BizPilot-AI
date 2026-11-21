@@ -60,13 +60,17 @@ document numbering and storage buckets. It is idempotent.
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+# Required for the RAG engine (pgvector, embeddings table, match RPC):
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/rag_migration.sql
 ```
 
-**Existing project — re-run the same file.** It uses `create table if not exists`,
+`rag_migration.sql` requires the `vector` extension, available on Supabase out of the box.
+
+**Existing project — re-run the same files.** It uses `create table if not exists`,
 `create or replace view/function`, and `drop policy if exists … create policy …`, so applying
 it again upgrades views and policies without dropping data. Re-apply after every release that
-touches `supabase/schema.sql` (Phase 10 adds `v_payables_aging`, `oldest_days` and richer
-party-balance columns).
+touches `supabase/schema.sql` (Phase 11 adds extended client fields and richer party-balance
+columns; `rag_migration.sql` adds pgvector and the scoped match RPC).
 
 Then create an account in the app. The first business is created during onboarding and the
 signed-in user becomes its `owner`.
@@ -175,17 +179,40 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
 | `/app/inventory` | Products, stock movements, CSV/XLSX import |
 | `/app/transactions` | GST sales invoices and purchase bills |
 | `/app/finance` | Expense logging and P&L |
-| `/app/crm` | Customers, suppliers, FIFO payment settlement |
+| `/app/clients` | 360° client CRM, health/churn summary, payment ledger |
+| `/app/finance` | Expenses and P&L |
 | `/app/ocr` | Gemini + Tesseract bill extraction |
-| `/app/ai-assistant` | Grounded chat and what-if simulator |
+| `/app/ai-assistant` | RAG-grounded chat and what-if simulator |
+| `/app/automations` | Payment reminders, restock PO drafts, CEO digest, simulator |
 | `/app/reports` | P&L, sales register, inventory valuation, ageing, Excel/PDF |
 
-## 7. Status
+## 7. Executive intelligence (Phase 11)
+
+- **Design system:** Obsidian dark mode (default, `#0B0C0E` canvas / `#14161A` cards) and
+  Mint-White light mode, toggled in the top bar or via `?theme=light`. All money uses Indian
+  numbering (`₹1,25,000`).
+- **Top navigation:** brand left, floating pill navigation centre, global `⌘K` search,
+  notification badge, theme toggle and profile right.
+- **Dashboard:** 12-column workspace with a docked AI copilot, AI morning briefing, four smart
+  KPI cards (sparklines and arc gauges), Revenue vs Expenses / Demand vs Stock toggle, category
+  donut, top clients, activity table and receivables follow-up queue.
+- **RAG engine:** `supabase/rag_migration.sql` enables pgvector with a strictly business-scoped
+  `match_business_embeddings` RPC. `server/src/services/ragService.ts` embeds business records
+  with `text-embedding-004`, auto-indexes writes, and `/api/ai/chat` combines the top 8 retrieved
+  chunks with live SQL aggregates so answers cite sources like `[Client: Sharma Traders]`.
+  Rebuild an index with `POST /api/ai/reindex`.
+- **Automations:** `/api/automations/reminders`, `/restock` and `/digest` power the four
+  workflows on `/app/automations`.
+
+## 8. Status
 
 - [x] **Phases 0–9** — scaffold, auth, inventory, transactions, finance, CRM, AI, reports/exports
 - [x] **Phase 10** — security/isolation audit, loading & empty states, 375 px pass, rounding,
   deployment config, documentation
-- [ ] **Live Supabase verification** — add real keys and re-apply `supabase/schema.sql`
+- [x] **Phase 11** — executive design system, dashboard widgets, 360° CRM, pgvector RAG and
+  AI automation suite
+- [ ] **Live Supabase verification** — add real keys and apply both `supabase/schema.sql` and
+  `supabase/rag_migration.sql`
 
 Binding conventions live in [`.cursorrules`](./.cursorrules) and
 [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md).

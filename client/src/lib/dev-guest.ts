@@ -635,6 +635,69 @@ function dashboardPayload(range: string) {
   });
   const score = Math.max(0, Math.min(100, Math.round((marginPct > 0 ? Math.min(marginPct * 10, 100) : 0) * 0.5 + 80 * 0.3 + (totalReceivables > 0 ? ((totalReceivables - overdueOutstanding) / totalReceivables) * 100 : 100) * 0.2)));
 
+  const allCustomers = d.contacts.filter((c) => c.type === 'customer');
+  const allSales = d.docs.filter((x) => x.type === 'sale' && x.status !== 'draft' && x.status !== 'cancelled');
+  const paidAmount = round2(allSales.reduce((a, x) => a + x.amount_paid, 0));
+  const pendingAmount = round2(allSales.filter((x) => !x.due_date || x.due_date >= isoDaysAgo(0)).reduce((a, x) => a + x.balance, 0));
+  const overdueAmount = round2(overdueByContact ? [...overdueByContact.values()].reduce((a, v) => a + v, 0) : 0);
+  const flowTotal = paidAmount + pendingAmount + overdueAmount;
+  const cashFlow = {
+    paidAmount, pendingAmount, overdueAmount,
+    paidPct: flowTotal > 0 ? round2((paidAmount / flowTotal) * 100) : 0,
+    pendingPct: flowTotal > 0 ? round2((pendingAmount / flowTotal) * 100) : 0,
+    overduePct: flowTotal > 0 ? round2((overdueAmount / flowTotal) * 100) : 0,
+  };
+  const countByContact = new Map<string, number>();
+  const revenueByContact = new Map<string, number>();
+  for (const x of allSales) {
+    countByContact.set(x.contact_id, (countByContact.get(x.contact_id) ?? 0) + 1);
+    revenueByContact.set(x.contact_id, (revenueByContact.get(x.contact_id) ?? 0) + x.taxable_total);
+  }
+  const clients = {
+    active: allCustomers.length,
+    repeatRate: countByContact.size
+      ? round2(([...countByContact.values()].filter((n) => n >= 2).length / countByContact.size) * 100)
+      : 0,
+  };
+  const topClients = [...revenueByContact.entries()]
+    .sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([id, revenue]) => {
+      const row = d.contacts.find((c) => c.id === id);
+      const bal = row ? contactRow(row) : null;
+      return {
+        id, name: row?.name ?? 'Client', revenue: round2(revenue),
+        outstanding: round2(Number(bal?.outstanding ?? 0)),
+        reliability: Number(bal?.oldest_days ?? 0) > 0 ? 'Needs follow-up' : 'Reliable',
+      };
+    });
+  const catMap = new Map<string, { revenue: number; profit: number }>();
+  for (const x of allSales) for (const i of x.items) {
+    const p = d.products.find((v) => v.id === i.product_id);
+    const key = p?.category ?? 'Other';
+    const cur = catMap.get(key) ?? { revenue: 0, profit: 0 };
+    cur.revenue += i.taxable_value;
+    cur.profit += i.taxable_value - i.qty * i.unit_cost;
+    catMap.set(key, cur);
+  }
+  const categories = [...catMap.entries()].map(([name, v]) => ({ name, revenue: round2(v.revenue), profit: round2(v.profit) })).sort((a, b) => b.revenue - a.revenue).slice(0, 6);
+  const stockValue = round2(d.products.reduce((a, p) => a + p.current_stock * p.avg_cost, 0));
+  const inventoryHealth = {
+    stockValue,
+    optimalPct: d.products.length ? round2(((d.products.length - lowStock.length) / d.products.length) * 100) : 100,
+    lowStockCount: lowStock.length,
+  };
+  const recentActivity = [...d.docs]
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    .slice(0, 8)
+    .map((x) => ({
+      id: x.id, reference: x.invoice_number, party: x.contact_name, date: x.date,
+      amount: x.total, type: x.type, status: x.status,
+    }));
+  const receivablesQueue = overdue.slice(0, 6).map((o) => ({
+    id: contacts.find((c) => c.name === o.name)?.id ?? '',
+    client: o.name, outstanding: o.outstanding, overdueDays: o.daysOverdue,
+  }));
+
   return {
     range, periodStart: start, periodEnd: end,
     kpis: {
@@ -655,6 +718,7 @@ function dashboardPayload(range: string) {
     ].slice(0, 3),
     monthly, bestSelling, highestMargin,
     alerts: { lowStock, overdue },
+    inventoryHealth, cashFlow, clients, categories, topClients, recentActivity, receivablesQueue,
   };
 }
 
@@ -683,13 +747,15 @@ async function passthrough(path: string, init?: RequestInit): Promise<Response> 
   return fetch(`${base}/api${path}`, init);
 }
 
-export async function guestFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Promise<T> {
+  // Match routes on the pathname only; query strings are read separately.
+  const path = rawPath.split('?')[0];
   const d = db();
-  const q = query(path);
+  const q = query(rawPath);
   const b = body(init);
   const method = (init.method ?? 'GET').toUpperCase();
 
-  if (path === '/health') return passthrough(path, init).then((r) => r.json()) as Promise<T>;
+  if (path === '/health') return passthrough(rawPath, init).then((r) => r.json()) as Promise<T>;
   if (path === '/me' && method === 'GET') {
     return json({ user: { id: GUEST_USER_ID, email: 'developer@bizpilot.local' }, businesses: [GUEST_BUSINESS] }).json() as Promise<T>;
   }
@@ -763,6 +829,32 @@ export async function guestFetch<T>(path: string, init: RequestInit = {}): Promi
   }
 
   if (path.startsWith('/contacts')) {
+    const contactMatch = path.match(/^\/contacts\/([^/]+)$/);
+    if (contactMatch && method === 'GET') {
+      const c = d.contacts.find((x) => x.id === contactMatch[1]);
+      if (!c) throw new Error('Client not found');
+      const bal = contactRow(c);
+      const docs = d.docs.filter((x) => x.contact_id === c.id).sort((a, b2) => b2.date.localeCompare(a.date));
+      const favorites = new Map<string, { name: string; qty: number; revenue: number }>();
+      for (const doc of docs) for (const i of doc.items) {
+        const cur = favorites.get(i.product_id) ?? { name: i.product_name, qty: 0, revenue: 0 };
+        cur.qty += i.qty; cur.revenue += i.taxable_value;
+        favorites.set(i.product_id, cur);
+      }
+      const last = docs[0]?.date ?? null;
+      const days = last ? Math.floor((Date.now() - new Date(`${last}T00:00:00`).getTime()) / 86_400_000) : 999;
+      return json({
+        contact: { ...bal, company_name: null, category: 'Retailer', payment_terms: 'Net 30' },
+        history: docs.slice(0, 25).map((x) => ({ id: x.id, invoice_no: x.invoice_number, bill_no: x.invoice_number, date: x.date, total: x.total, status: x.status })),
+        ledger: [],
+        favoriteSkus: [...favorites.values()].sort((a, b2) => b2.qty - a.qty).slice(0, 5),
+        averageOrderValue: docs.length ? round2(docs.reduce((a, x) => a + x.total, 0) / docs.length) : 0,
+        lifetimeValue: bal.balance_value,
+        lastOrderDate: last,
+        churnRisk: days > 30 ? 'high' : days > 15 ? 'medium' : 'low',
+        daysSinceLastOrder: days === 999 ? null : days,
+      }).json() as Promise<T>;
+    }
     if (path === '/contacts' && method === 'GET') {
       let list = d.contacts.map(contactRow);
       const t = q.get('type');
@@ -955,8 +1047,50 @@ export async function guestFetch<T>(path: string, init: RequestInit = {}): Promi
     return json({ id: uid('doc'), bill_no: `PUR/2026-27/${d.seq + 1}`, count: (b.lines ?? []).length }, 201).json() as Promise<T>;
   }
 
+  if (path.startsWith('/automations')) {
+    if (path.startsWith('/automations/reminders')) {
+      const filter = String(query(path).get('client') ?? '').toLowerCase();
+      const customers = d.contacts.filter((c) => c.type === 'customer');
+      const reminders = customers.map((c) => {
+        const bal = contactRow(c);
+        const bills = d.docs.filter((x) => x.contact_id === c.id && x.balance > 0.01);
+        return {
+          client: c.name, phone: c.phone,
+          outstanding: bal.outstanding, overdueDays: bal.oldest_days,
+          invoices: bills.slice(0, 4).map((x) => ({ invoice_no: x.invoice_number, balance: x.balance })),
+          message: `Namaste ${c.name}, a gentle reminder that invoice(s) ${bills.slice(0, 4).map((x) => `#${x.invoice_number}`).join(', ')} for ₹${inr(bal.outstanding)} are pending. Kindly arrange payment at your earliest convenience. Thank you!`,
+        };
+      }).filter((r) => r.outstanding > 0 && r.overdueDays > 0 && (!filter || r.client.toLowerCase().includes(filter))).slice(0, 10);
+      return json({ reminders, generatedAt: new Date().toISOString() }).json() as Promise<T>;
+    }
+    if (path.startsWith('/automations/restock')) {
+      const items = d.products.filter((p) => p.current_stock <= p.min_stock_alert).map((p) => ({
+        product: p.name, sku: p.sku, unit: p.unit, onHand: p.current_stock,
+        minAlert: p.min_stock_alert, unitsSold30d: 18,
+        suggestedQty: Math.max(p.min_stock_alert * 2, 20),
+        estimatedCost: round2(Math.max(p.min_stock_alert * 2, 20) * p.avg_cost),
+      }));
+      const totalCost = round2(items.reduce((a, i) => a + i.estimatedCost, 0));
+      return json({
+        items, totalCost,
+        supplier: d.contacts.find((c) => c.type === 'supplier') ?? null,
+        draft: { title: `Draft Purchase Order — ${isoDaysAgo(0)}`, lines: items.map((i) => `${i.product}: ${i.suggestedQty} ${i.unit}`), totalCost },
+        narrative: `${items.length} products are below reorder level. Prioritise ${items[0]?.product ?? 'fast movers'} and budget approximately ₹${inr(totalCost)}.`,
+      }).json() as Promise<T>;
+    }
+    if (path.startsWith('/automations/digest')) {
+      const dash = dashboardPayload('month');
+      const digest = `## Weekly CEO Digest\n- Revenue: **${inr(dash.kpis.revenue)}** with net profit of **${inr(dash.kpis.netProfit)}**.\n- ${dash.inventoryHealth?.lowStockCount ?? 0} products need restocking.\n- Overdue collections: **${inr(dash.kpis.overdueOutstanding)}**.\n\n**Actions:** 1) Send the AI-drafted reminders. 2) Approve the restock purchase order.`;
+      return json({ digest, facts: dash.kpis, generatedAt: new Date().toISOString() }).json() as Promise<T>;
+    }
+  }
+
+  if (path.startsWith('/ai/rag-status')) {
+    return json({ configured: Boolean(import.meta.env.VITE_GEMINI_KEY), indexedChunks: 0, message: 'Guest preview — RAG uses seeded data.' }).json() as Promise<T>;
+  }
+
   // Unknown paths fall through to the real API (health, future endpoints).
-  const response = await passthrough(path, init);
+  const response = await passthrough(rawPath, init);
   const text = await response.text();
   if (!response.ok) throw new Error(text || `Request failed (${response.status})`);
   return (text ? JSON.parse(text) : null) as T;

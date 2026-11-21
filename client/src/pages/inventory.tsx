@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Loader2, Package, Plus, Search, Upload } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -147,11 +148,19 @@ function stockStatus(stock: number, minAlert: number): 'in_stock' | 'low_stock' 
 }
 
 export function InventoryPage() {
+  const [searchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<string>('all');
+
+  useEffect(() => {
+    const s = searchParams.get('status');
+    const q = searchParams.get('search') || searchParams.get('query') || searchParams.get('q');
+    if (s) setStockFilter(s);
+    if (q) setSearch(q);
+  }, [searchParams]);
 
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);

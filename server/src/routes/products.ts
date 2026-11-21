@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
 import { getContext, requireAuth, requireBusiness, requireRole } from '../middleware/auth';
 import { AppError } from '../middleware/error';
+import { indexAsync, productChunk } from '../services/ragService';
 import { validateBody, validateQuery } from '../middleware/validate';
 import type { RequestContext } from '../types/context';
 
@@ -126,6 +127,7 @@ router.post(
         throw new AppError(500, 'PRODUCT_CREATE_FAILED', 'Could not create product.');
       }
 
+      indexAsync(ctx.businessId, [productChunk(data)]);
       res.status(201).json({ data });
     } catch (err) {
       next(err);

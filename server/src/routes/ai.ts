@@ -3,6 +3,12 @@ import { z } from 'zod';
 import { GoogleGenAI } from '@google/genai';
 import { env, isGeminiConfigured } from '../env';
 import { requireAdminClient } from '../lib/supabaseAdmin';
+import {
+  formatContext,
+  reindexBusiness,
+  retrieve,
+  type RetrievedChunk,
+} from '../services/ragService';
 import { fiscalYearStart, localISODate } from '../lib/date';
 import { fetchAllRows } from '../lib/paginate';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
@@ -348,13 +354,43 @@ aiRouter.get('/baseline', requireAuth, requireBusiness, async (req, res, next) =
   }
 });
 
-/** POST /api/ai/chat — answer with server-scoped business context. */
+/**
+ * GET /api/ai/sources — diagnostic: is the RAG index available?
+ */
+aiRouter.get('/rag-status', requireAuth, requireBusiness, async (_req, res, next) => {
+  try {
+    const admin = requireAdminClient();
+    const { count, error } = await admin
+      .from('business_embeddings')
+      .select('id', { count: 'exact', head: true });
+    res.json({
+      configured: isGeminiConfigured,
+      indexedChunks: error ? 0 : (count ?? 0),
+      message: error
+        ? 'Run supabase/rag_migration.sql to enable pgvector.'
+        : 'RAG index ready.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** POST /api/ai/reindex — rebuild this business's embedding index. */
+aiRouter.post('/reindex', requireAuth, requireBusiness, requireRole('owner', 'admin'), async (req, res, next) => {
+  try {
+    const result = await reindexBusiness(getContext(req).businessId);
+    res.json({ reindexed: true, ...result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** POST /api/ai/chat — hybrid RAG + live aggregates, grounded with sources. */
 aiRouter.post('/chat', requireAuth, requireBusiness, validateBody(chatSchema), async (req, res, next) => {
   try {
     const ctx = getContext(req);
     const admin = requireAdminClient();
 
-    // Persist the user message first.
     await admin.from('ai_chat_history').insert({
       business_id: ctx.businessId,
       user_id: ctx.userId,
@@ -362,14 +398,45 @@ aiRouter.post('/chat', requireAuth, requireBusiness, validateBody(chatSchema), a
       content: req.body.message,
     });
 
+    // 1. Hybrid retrieval — embedded question -> top 8 tenant-scoped chunks.
+    let sources: RetrievedChunk[] = [];
+    let retrievedContext = '';
+    try {
+      if (isGeminiConfigured) {
+        sources = await retrieve(ctx.businessId, req.body.message, 8);
+        retrievedContext = formatContext(sources);
+      }
+    } catch (err) {
+      console.warn('[ai] RAG retrieval unavailable, using aggregates only:', err instanceof Error ? err.message : err);
+    }
+
+    // 2. Real-time SQL aggregates (always available, never invented).
     const snapshot = await buildBusinessContext(admin, ctx.businessId);
+    const ragInstruction = `${SYSTEM_PROMPT}
+
+You are also given RETRIEVED BUSINESS DOCUMENTS with source labels like [Client: Sharma Traders] or [Invoice #1042].
+- Prefer these documents when they are relevant. Cite the exact source label inline, e.g. "… [Invoice #1042]".
+- Never invent an invoice number, client name or amount. If a number is not in the context, say so.
+- If the retrieved documents do not answer the question, fall back to the structured snapshot.`;
+
     const result = await client().models.generateContent({
       model: 'gemini-2.5-flash',
       contents: [
-        { role: 'user', parts: [{ text: `${req.body.message}\n\nBUSINESS SNAPSHOT (JSON):\n${JSON.stringify(snapshot)}` }] },
+        {
+          role: 'user',
+          parts: [{
+            text: `${req.body.message}
+
+RETRIEVED DOCUMENTS (RAG):
+${retrievedContext}
+
+LIVE FINANCIAL SNAPSHOT (JSON):
+${JSON.stringify(snapshot)}`,
+          }],
+        },
       ],
       config: {
-        systemInstruction: SYSTEM_PROMPT,
+        systemInstruction: ragInstruction,
         temperature: 0.3,
         maxOutputTokens: 2048,
       },
@@ -381,7 +448,16 @@ aiRouter.post('/chat', requireAuth, requireBusiness, validateBody(chatSchema), a
       role: 'assistant',
       content: answer,
     });
-    res.json({ answer });
+    res.json({
+      answer,
+      sources: sources.map((s) => ({
+        entity_type: s.entity_type,
+        entity_id: s.entity_id,
+        label: s.metadata?.name ?? s.metadata?.invoice_no ?? s.entity_id,
+        similarity: Math.round(s.similarity * 100) / 100,
+      })),
+      usedRag: sources.length > 0,
+    });
   } catch (err) {
     next(err);
   }

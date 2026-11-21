@@ -6,6 +6,7 @@ import { requireAdminClient } from '../lib/supabaseAdmin';
 import { localISODate } from '../lib/date';
 import { fetchAllRows } from '../lib/paginate';
 import { computeLine, round4 } from '../lib/money';
+import { indexAsync, transactionChunk } from '../services/ragService';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
@@ -41,7 +42,7 @@ ocrRouter.post('/save', requireAuth, requireBusiness, requireRole('owner', 'admi
 
     const { data: contact, error: contactErr } = await admin
       .from('contacts')
-      .select('id, type')
+      .select('id, type, name')
       .eq('id', body.contact_id)
       .eq('business_id', ctx.businessId)
       .maybeSingle();
@@ -141,6 +142,16 @@ ocrRouter.post('/save', requireAuth, requireBusiness, requireRole('owner', 'admi
     );
     if (itemErr) throw new AppError(500, 'OCR_ITEMS_FAILED', itemErr.message);
 
+    indexAsync(ctx.businessId, [transactionChunk({
+      id: pur.id,
+      bill_no: billNo,
+      date: body.bill_date ?? localISODate(),
+      total,
+      amount_paid: 0,
+      balance: total,
+      status: 'sent',
+      contacts: [{ name: contact.name }],
+    })]);
     res.status(201).json({ id: pur.id, bill_no: billNo, count: resolved.length });
   } catch (err) {
     next(err);

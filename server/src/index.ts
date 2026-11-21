@@ -18,7 +18,9 @@ import { expensesRouter } from './routes/expenses';
 import { paymentsRouter } from './routes/payments';
 import { ocrRouter } from './routes/ocr';
 import { aiRouter } from './routes/ai';
+import { voiceAgentRouter } from './routes/voiceAgent';
 import { reportsRouter } from './routes/reports';
+import { automationsRouter } from './routes/automations';
 
 const app = express();
 
@@ -76,7 +78,9 @@ app.use('/api/expenses', expensesRouter);
 app.use('/api/payments', paymentsRouter);
 app.use('/api/ocr', ocrRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/ai', voiceAgentRouter);
 app.use('/api/reports', reportsRouter);
+app.use('/api/automations', automationsRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/stock-movements', stockMovementsRouter);
 

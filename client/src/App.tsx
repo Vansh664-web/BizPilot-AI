@@ -4,6 +4,8 @@ import { AppShell } from '@/components/layout/app-shell';
 import { Toaster } from '@/components/ui/sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { ThemeProvider } from '@/hooks/use-theme';
+import { VoiceActionProvider } from '@/components/voice/VoiceActionProvider';
 
 const LoginPage = lazy(() => import('@/pages/auth/login').then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import('@/pages/auth/signup').then((m) => ({ default: m.SignupPage })));
@@ -13,7 +15,8 @@ const DashboardPage = lazy(() => import('@/pages/dashboard').then((m) => ({ defa
 const InventoryPage = lazy(() => import('@/pages/inventory').then((m) => ({ default: m.InventoryPage })));
 const TransactionsPage = lazy(() => import('@/pages/transactions').then((m) => ({ default: m.TransactionsPage })));
 const FinancePage = lazy(() => import('@/pages/finance').then((m) => ({ default: m.FinancePage })));
-const CrmPage = lazy(() => import('@/pages/crm').then((m) => ({ default: m.CrmPage })));
+const ClientsPage = lazy(() => import('@/pages/clients').then((m) => ({ default: m.ClientsPage })));
+const AutomationsPage = lazy(() => import('@/pages/automations').then((m) => ({ default: m.AutomationsPage })));
 const OcrPage = lazy(() => import('@/pages/ocr').then((m) => ({ default: m.OcrPage })));
 const AiAssistantPage = lazy(() => import('@/pages/ai-assistant').then((m) => ({ default: m.AiAssistantPage })));
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
@@ -45,12 +48,17 @@ function ProtectedApp() {
   }
   if (!session) return <Navigate to="/login" replace />;
   if (businesses.length === 0) return <Navigate to="/onboarding" replace />;
-  return <AppShell />;
+  return (
+    <VoiceActionProvider>
+      <AppShell />
+    </VoiceActionProvider>
+  );
 }
 
 export default function App() {
   return (
     <BrowserRouter>
+      <ThemeProvider>
       <AuthProvider>
         <Suspense fallback={<RouteSkeleton />}>
           <Routes>
@@ -66,8 +74,10 @@ export default function App() {
               <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
               <Route path="transactions" element={<TransactionsPage />} />
               <Route path="finance" element={<FinancePage />} />
-              <Route path="crm" element={<CrmPage />} />
+              <Route path="clients" element={<ClientsPage />} />
+              <Route path="crm" element={<Navigate to="/app/clients" replace />} />
               <Route path="ocr" element={<OcrPage />} />
+              <Route path="automations" element={<AutomationsPage />} />
               <Route path="ai-assistant" element={<AiAssistantPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="settings" element={<ModulePlaceholder moduleKey="settings" />} />
@@ -77,6 +87,7 @@ export default function App() {
           </Routes>
         </Suspense>
       </AuthProvider>
+      </ThemeProvider>
       <Toaster />
     </BrowserRouter>
   );

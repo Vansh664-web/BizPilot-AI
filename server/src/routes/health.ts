@@ -8,7 +8,7 @@ healthRouter.get('/health', (_req, res) => {
     ok: true,
     name: env.APP_NAME,
     version: '1.0.0',
-    phase: 'phase-10',
+    phase: 'phase-11',
     env: env.NODE_ENV,
     services: {
       supabase: isSupabaseConfigured ? 'configured' : 'missing',

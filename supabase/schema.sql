@@ -153,6 +153,15 @@ create table if not exists public.contacts (
   updated_at timestamptz not null default now()
 );
 
+-- Extended client profile (Phase 11). All additive and idempotent.
+alter table public.contacts add column if not exists company_name text;
+alter table public.contacts add column if not exists category text not null default 'Retailer';
+alter table public.contacts add column if not exists whatsapp text;
+alter table public.contacts add column if not exists payment_terms text not null default 'Net 30';
+alter table public.contacts add column if not exists last_order_date date;
+alter table public.contacts add column if not exists total_lifetime_value numeric(14, 2) not null default 0;
+alter table public.contacts add column if not exists outstanding_balance numeric(14, 2) not null default 0;
+
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
@@ -1193,7 +1202,8 @@ select
   coalesce(pur.billed, 0) as purchase_total,
   coalesce(pur.paid, 0) as purchase_paid,
   coalesce(inv.oldest_days, 0) as oldest_receivable_days,
-  coalesce(pur.oldest_days, 0) as oldest_payable_days
+  coalesce(pur.oldest_days, 0) as oldest_payable_days,
+  inv.last_order_date as last_order_date
 from public.contacts p
 left join (
   select
@@ -1203,7 +1213,8 @@ left join (
     sum(amount_paid) as paid,
     max(case
       when balance > 0 and due_date is not null and due_date < current_date
-      then current_date - due_date else 0 end) as oldest_days
+      then current_date - due_date else 0 end) as oldest_days,
+    max(date) as last_order_date
   from public.invoices
   where status not in ('draft', 'cancelled')
   group by contact_id

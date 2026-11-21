@@ -6,6 +6,7 @@ import { fetchAllRows } from '../lib/paginate';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
+import { expenseChunk, indexAsync } from '../services/ragService';
 
 const expenseCreateSchema = z.object({
   category: z.enum(['transport', 'freight', 'electricity', 'salary', 'rent', 'packaging', 'utilities', 'misc', 'maintenance', 'marketing', 'raw_material', 'other']),
@@ -37,6 +38,7 @@ expensesRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 'adm
       .select('id, category, amount, vendor, expense_date, payment_mode, created_at')
       .maybeSingle();
     if (error || !data) throw new AppError(500, 'EXPENSE_CREATE_FAILED', error?.message ?? 'Could not save expense.');
+    indexAsync(ctx.businessId, [expenseChunk(data)]);
     res.status(201).json(data);
   } catch (err) {
     next(err);

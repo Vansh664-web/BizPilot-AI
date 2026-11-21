@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bot,
   LayoutDashboard,
   Package,
   ScanText,
@@ -24,101 +25,98 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** The six primary destinations in the floating top pill. */
+export const PILL_NAV: NavItem[] = [
+  {
+    label: 'Dashboard',
+    href: '/app/dashboard',
+    icon: LayoutDashboard,
+    description: 'Executive overview and AI briefing.',
+    phase: 'Phase 6',
+  },
+  {
+    label: 'Inventory',
+    href: '/app/inventory',
+    icon: Package,
+    description: 'Stock, valuations and reorder alerts.',
+    phase: 'Phase 3',
+  },
+  {
+    label: 'Clients & CRM',
+    href: '/app/clients',
+    icon: Users,
+    description: 'Client health, ledgers and follow-ups.',
+    phase: 'Phase 11',
+  },
+  {
+    label: 'Sales & Invoices',
+    href: '/app/transactions',
+    icon: ShoppingCart,
+    description: 'GST invoices and purchase bills.',
+    phase: 'Phase 4',
+  },
+  {
+    label: 'Expenses',
+    href: '/app/finance',
+    icon: Wallet,
+    description: 'Expense capture and profitability.',
+    phase: 'Phase 5',
+  },
+  {
+    label: 'AI Automations',
+    href: '/app/automations',
+    icon: Bot,
+    description: 'Reminders, restock drafts and CEO digest.',
+    phase: 'Phase 11',
+  },
+];
+
+export const MORE_NAV: NavItem[] = [
+  {
+    label: 'Reports & Exports',
+    href: '/app/reports',
+    icon: BarChart3,
+    description: 'Board-ready statements and exports.',
+    phase: 'Phase 9',
+  },
+  {
+    label: 'AI Assistant',
+    href: '/app/ai-assistant',
+    icon: Sparkles,
+    description: 'Grounded chat and what-if simulator.',
+    phase: 'Phase 8',
+  },
+  {
+    label: 'Smart OCR',
+    href: '/app/ocr',
+    icon: ScanText,
+    description: 'Scan a supplier bill into a purchase.',
+    phase: 'Phase 7',
+  },
+];
+
 export const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'Overview',
-    items: [
-      {
-        label: 'Dashboard',
-        href: '/app/dashboard',
-        icon: LayoutDashboard,
-        description: 'Cash, stock, margin and receivables at a glance.',
-        phase: 'Phase 6',
-      },
-    ],
-  },
-  {
-    label: 'Operations',
-    items: [
-      {
-        label: 'Inventory',
-        href: '/app/inventory',
-        icon: Package,
-        description: 'Products, stock levels, movements and valuations.',
-        phase: 'Phase 3',
-      },
-      {
-        label: 'Sales & Purchases',
-        href: '/app/transactions',
-        icon: ShoppingCart,
-        description: 'GST invoices, purchase bills and supplier ledgers.',
-        phase: 'Phase 4',
-      },
-      {
-        label: 'Smart OCR',
-        href: '/app/ocr',
-        icon: ScanText,
-        description: 'Scan a bill with Tesseract and turn it into a draft entry.',
-        phase: 'Phase 7',
-      },
-    ],
-  },
-  {
-    label: 'Money',
-    items: [
-      {
-        label: 'Finance & Expenses',
-        href: '/app/finance',
-        icon: Wallet,
-        description: 'Expenses, overheads and the monthly P&L.',
-        phase: 'Phase 5',
-      },
-      {
-        label: 'CRM & Payments',
-        href: '/app/crm',
-        icon: Users,
-        description: 'Customers, suppliers, udhaar and collection reminders.',
-        phase: 'Phase 5',
-      },
-    ],
-  },
-  {
-    label: 'Intelligence',
-    items: [
-      {
-        label: 'BizPilot AI',
-        href: '/app/ai-assistant',
-        icon: Sparkles,
-        description: 'Insights, forecasting and a chat that reads your numbers.',
-        phase: 'Phase 7',
-      },
-      {
-        label: 'Reports',
-        href: '/app/reports',
-        icon: BarChart3,
-        description: 'Profitability, GST, ageing and exportable registers.',
-        phase: 'Phase 9',
-      },
-    ],
-  },
+  { label: 'Workspace', items: PILL_NAV },
+  { label: 'Intelligence', items: MORE_NAV },
 ];
 
 export const SETTINGS_ITEM: NavItem = {
   label: 'Settings',
   href: '/app/settings',
   icon: Settings,
-  description: 'Business profile, team roles, tax and AI preferences.',
-  phase: 'Phase 2',
+  description: 'Business profile, team roles and preferences.',
+  phase: 'Phase 10',
 };
 
-const ALL_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((group) => group.items), SETTINGS_ITEM];
+const ALL_ITEMS: NavItem[] = [...PILL_NAV, ...MORE_NAV, SETTINGS_ITEM];
 
 export function findNavItem(pathname: string): NavItem | undefined {
+  if (pathname === '/app/crm') return PILL_NAV[2];
   return ALL_ITEMS.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
 }
 
 export function findNavGroup(pathname: string): string | undefined {
-  return NAV_GROUPS.find((group) =>
-    group.items.some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)),
-  )?.label;
+  const item = findNavItem(pathname);
+  if (!item) return undefined;
+  return PILL_NAV.some((n) => n.href === item.href) ? 'Workspace' : 'Intelligence';
 }
