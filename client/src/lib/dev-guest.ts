@@ -395,10 +395,17 @@ function makeStore(): Store {
   return { products, contacts, docs, expenses, movements, chat: [], seq: 1000 };
 }
 
-let store: Store | null = null;
+function makeEmptyStore(): Store {
+  return { products: [], contacts: [], docs: [], expenses: [], movements: [], chat: [], seq: 1000 };
+}
+
+const stores: Partial<Record<'demo' | 'user', Store>> = {};
 function db(): Store {
-  if (!store) store = makeStore();
-  return store;
+  const account = getActiveGuestAccount();
+  if (!stores[account]) {
+    stores[account] = account === 'user' ? makeEmptyStore() : makeStore();
+  }
+  return stores[account]!;
 }
 
 // ---------------------------------------------------------------------------
