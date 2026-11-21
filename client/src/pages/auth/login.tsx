@@ -98,27 +98,20 @@ export function LoginPage() {
           </CardContent>
         </Card>
       )}
-      {!isSupabaseConfigured ? (
-        <Card className="border-primary/30 bg-primary/5">
-          <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
-            <p className="text-[13px] font-semibold">You’re in local developer preview</p>
+      {!isSupabaseConfigured && (
+        <Card className="mb-5 border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
+            <p className="text-[13px] font-semibold">Local developer preview</p>
             <p className="text-[12px] leading-relaxed text-muted-foreground">
-              Supabase keys aren’t configured, so real accounts are unavailable. Open the seeded
-              workspace now — add your keys to <code>client/.env</code> and <code>server/.env</code>{' '}
-              whenever you want real sign-in.
+              Supabase keys aren’t configured, so real accounts are unavailable. Use developer credentials below or open the demo workspace.
             </p>
             <Button size="sm" className="mt-1" onClick={() => void enterGuest()}>
               Open demo workspace
             </Button>
-            <a
-              href="?noGuest=1"
-              className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:underline"
-            >
-              Stay on this screen
-            </a>
           </CardContent>
         </Card>
-      ) : (
+      )}
+      {(isSupabaseConfigured || true) && (
         <form onSubmit={onSubmit} className="mt-6 grid gap-5" noValidate>
           {serverError && (
             <div className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-[12.5px] leading-relaxed text-destructive">

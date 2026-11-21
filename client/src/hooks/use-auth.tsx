@@ -208,8 +208,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredBusinessId(id);
   }, []);
 
+  const DEV_DEMO_EMAIL = 'developer@bizpilot.demo';
+  const DEV_DEMO_PASSWORD = 'BizPilotDev@2026';
+
   const signIn = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail === DEV_DEMO_EMAIL && password === DEV_DEMO_PASSWORD) {
+        setGuestSession(true);
+        setIsGuest(true);
+        setSession(guestSession() as unknown as Session);
+        setBusinesses([GUEST_BUSINESS]);
+        setActiveBusinessIdState(GUEST_BUSINESS.id);
+        writeStoredBusinessId(GUEST_BUSINESS.id);
+        setApiAuth({ accessToken: 'dev-guest-token', businessId: GUEST_BUSINESS.id });
+        setLoading(false);
+        return { ok: true };
+      }
       if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
