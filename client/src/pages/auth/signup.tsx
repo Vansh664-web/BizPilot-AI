@@ -13,7 +13,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function SignupPage() {
   const navigate = useNavigate();
-  const { isSupabaseConfigured, isLoading, signUp } = useAuth();
+  const { isSupabaseConfigured, isGuestModeAvailable, isLoading, signUp, signInAsGuest } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -91,6 +91,25 @@ export function SignupPage() {
       title="Create your account"
       description="Two minutes. Then your business numbers start."
     >
+      {isGuestModeAvailable && (
+        <Card className="mb-5 border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
+            <p className="text-[13px] font-semibold">Developer preview</p>
+            <p className="text-[12px] text-muted-foreground">
+              Skip signup and open BizPilot with a seeded demo workspace. No keys required.
+            </p>
+            <Button
+              size="sm"
+              className="mt-1"
+              onClick={() => void signInAsGuest().then((outcome) => {
+                if (outcome.ok) navigate('/app/dashboard', { replace: true });
+              })}
+            >
+              Continue as guest
+            </Button>
+          </CardContent>
+        </Card>
+      )}
       {!isSupabaseConfigured ? (
         <Card>
           <CardContent className="p-6 text-center text-sm text-muted-foreground">

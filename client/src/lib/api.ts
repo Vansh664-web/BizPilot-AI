@@ -1,3 +1,5 @@
+import { guestFetch, isGuestSession } from './dev-guest';
+
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 
 export class ApiError extends Error {
@@ -27,6 +29,10 @@ export function setApiAuth(options: { accessToken: string | null; businessId: st
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const normalized = path.startsWith('/') ? path : `/${path}`;
+
+  // Developer guest mode runs entirely in-memory and never reaches tenant data.
+  if (isGuestSession()) return guestFetch<T>(normalized, init);
+
   let response: Response;
 
   try {

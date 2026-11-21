@@ -1,0 +1,963 @@
+/**
+ * DEVELOPER GUEST MODE — local, in-memory demo workspace.
+ *
+ * Available only in a Vite dev build on localhost/127.0.0.1, or when
+ * VITE_DEV_GUEST_MODE=true is explicitly set. It never ships in a production
+ * build and never touches real tenant data. Guest writes live in memory and
+ * reset on refresh — that is intentional for a preview environment.
+ */
+
+import { inr, round2 } from './format';
+
+export const GUEST_USER_ID = '00000000-0000-4000-8000-000000000001';
+export const GUEST_BUSINESS_ID = '00000000-0000-4000-8000-000000000002';
+const GUEST_KEY = 'bizpilot:dev-guest-session';
+
+export function isGuestModeAvailable(): boolean {
+  if (import.meta.env.PROD && import.meta.env.VITE_DEV_GUEST_MODE !== 'true') return false;
+  if (import.meta.env.VITE_DEV_GUEST_MODE === 'true') return true;
+  const host = typeof window === 'undefined' ? '' : window.location.hostname;
+  return import.meta.env.DEV && (host === 'localhost' || host === '127.0.0.1' || host === '::1');
+}
+
+export function isGuestSession(): boolean {
+  try {
+    return window.localStorage.getItem(GUEST_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setGuestSession(enabled: boolean): void {
+  try {
+    if (enabled) window.localStorage.setItem(GUEST_KEY, 'true');
+    else window.localStorage.removeItem(GUEST_KEY);
+  } catch {
+    // Storage can be blocked; guest mode still works for this tab.
+  }
+}
+
+/** Minimal Session-shaped object used only by the guest UI. */
+export function guestSession() {
+  return {
+    access_token: 'dev-guest-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    refresh_token: 'dev-guest-refresh',
+    user: {
+      id: GUEST_USER_ID,
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'developer@bizpilot.local',
+      app_metadata: {},
+      user_metadata: { full_name: 'Developer' },
+      created_at: new Date().toISOString(),
+    },
+  };
+}
+
+export const GUEST_BUSINESS = {
+  id: GUEST_BUSINESS_ID,
+  name: 'Sharma Traders (Demo)',
+  business_type: 'distributor',
+  currency: 'INR',
+  gstin: '07ABCDE1234F1Z5',
+  state: 'Delhi',
+  created_at: '2025-04-01T00:00:00.000Z',
+};
+
+// ---------------------------------------------------------------------------
+// In-memory data
+// ---------------------------------------------------------------------------
+
+interface Product {
+  id: string;
+  business_id: string;
+  name: string;
+  sku: string;
+  category: string;
+  hsn_code: string;
+  unit: string;
+  purchase_price: number;
+  selling_price: number;
+  gst_rate: number;
+  min_stock_alert: number;
+  current_stock: number;
+  avg_cost: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface Contact {
+  id: string;
+  type: 'customer' | 'supplier';
+  name: string;
+  phone: string | null;
+  email: string | null;
+  gstin: string | null;
+  state: string | null;
+  billing_address: string | null;
+  credit_limit: number;
+  created_at: string;
+}
+
+interface DocItem {
+  id: string;
+  product_id: string;
+  product_name: string;
+  qty: number;
+  rate: number;
+  taxable_value: number;
+  line_total: number;
+  unit_cost: number;
+  gst_rate: number;
+}
+
+interface Doc {
+  id: string;
+  type: 'sale' | 'purchase';
+  invoice_number: string;
+  contact_id: string;
+  contact_name: string;
+  date: string;
+  due_date: string;
+  status: string;
+  taxable_total: number;
+  tax_total: number;
+  total: number;
+  amount_paid: number;
+  balance: number;
+  items: DocItem[];
+  notes: string | null;
+  created_at: string;
+}
+
+interface Expense {
+  id: string;
+  category: string;
+  amount: number;
+  vendor: string | null;
+  expense_date: string;
+  payment_mode: string;
+  notes: string | null;
+  created_at: string;
+}
+
+interface Movement {
+  id: string;
+  product_id: string;
+  type: string;
+  qty: number;
+  unit_cost: number;
+  note: string | null;
+  created_at: string;
+}
+
+const uid = (() => {
+  let n = 0;
+  return (prefix: string) => `${prefix}-${String(++n).padStart(4, '0')}`;
+})();
+
+function isoDaysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function isoDaysAhead(days: number): string {
+  return isoDaysAgo(-days);
+}
+
+const PRODUCT_SEED = [
+  ['Premium Basmati Rice 5kg', 'RICE-5KG', 'Grains & Pulses', 420, 560, 5, 140, 20],
+  ['Toor Dal 1kg', 'DAL-TOOR', 'Grains & Pulses', 148, 195, 5, 220, 40],
+  ['Masoor Dal 1kg', 'DAL-MASOOR', 'Grains & Pulses', 132, 178, 5, 180, 40],
+  ['Fortune Sunflower Oil 1L', 'OIL-SUN-1L', 'Edible Oils', 132, 168, 5, 160, 30],
+  ['Groundnut Oil 5L', 'OIL-GND-5L', 'Edible Oils', 690, 840, 5, 60, 10],
+  ['Aashirvaad Atta 10kg', 'ATTA-10KG', 'Flour & Grains', 390, 480, 5, 90, 15],
+  ['Sugar 1kg', 'SUGAR-1KG', 'Staples', 46, 62, 5, 300, 50],
+  ['Tata Salt 1kg', 'SALT-1KG', 'Staples', 28, 42, 5, 400, 60],
+  ['Packaging Tape 100m', 'TAPE-100', 'Packaging', 62, 130, 18, 120, 20],
+  ['Corrugated Box Medium', 'BOX-MED', 'Packaging', 38, 75, 18, 250, 40],
+  ['Stretch Film Roll', 'FILM-ROLL', 'Packaging', 71, 143, 18, 80, 15],
+  ['Jute Bag 20kg', 'JUTE-20', 'Packaging', 58, 116, 5, 150, 25],
+] as const;
+
+const CUSTOMER_NAMES = [
+  'Ravi Kirana Store', 'Alfa Traders', 'Beta Wholesale', 'Gamma Superstore',
+  'Delta Depots', 'Epsilon Textiles', 'Zeta Importers', 'Iota Provision Store',
+];
+const SUPPLIER_NAMES = [
+  'Sunrise Packaging Works', 'Bharat Plastics Pvt Ltd', 'Delta Textiles', 'Omega Traders',
+];
+
+const EXPENSE_SEED: Array<[string, number, number, string]> = [
+  ['rent', 14500, 72, 'Shop rent'],
+  ['salary', 38500, 80, 'Staff wages'],
+  ['electricity', 6820, 64, 'MSEB bill'],
+  ['transport', 9210, 58, 'Delivery lorry'],
+  ['packaging', 6250, 51, 'Boxes and tape'],
+  ['marketing', 5180, 69, 'Local ads'],
+  ['utilities', 3240, 45, 'Water and internet'],
+  ['maintenance', 2870, 38, 'Godown repair'],
+];
+
+interface Store {
+  products: Product[];
+  contacts: Contact[];
+  docs: Doc[];
+  expenses: Expense[];
+  movements: Movement[];
+  chat: Array<{ id: string; role: 'user' | 'assistant'; content: string; created_at: string }>;
+  seq: number;
+}
+
+function makeStore(): Store {
+  const products: Product[] = PRODUCT_SEED.map((p, i) => ({
+    id: `prod-${String(i + 1).padStart(3, '0')}`,
+    business_id: GUEST_BUSINESS_ID,
+    name: p[0],
+    sku: p[1],
+    category: p[2],
+    hsn_code: '100190',
+    unit: 'pcs',
+    purchase_price: p[3],
+    selling_price: p[4],
+    gst_rate: p[5],
+    min_stock_alert: p[7],
+    current_stock: p[6],
+    avg_cost: round2(p[3] * 1.02),
+    is_active: true,
+    created_at: isoDaysAgo(180),
+    updated_at: isoDaysAgo(1),
+  }));
+
+  const contacts: Contact[] = [
+    ...CUSTOMER_NAMES.map((name, i) => ({
+      id: `cust-${String(i + 1).padStart(3, '0')}`,
+      type: 'customer' as const,
+      name,
+      phone: `98${String(10000000 + i * 111111).slice(0, 8)}`,
+      email: null,
+      gstin: null,
+      state: 'Delhi',
+      billing_address: null,
+      credit_limit: 50000,
+      created_at: isoDaysAgo(180),
+    })),
+    ...SUPPLIER_NAMES.map((name, i) => ({
+      id: `supp-${String(i + 1).padStart(3, '0')}`,
+      type: 'supplier' as const,
+      name,
+      phone: `99${String(20000000 + i * 111111).slice(0, 8)}`,
+      email: null,
+      gstin: null,
+      state: 'Maharashtra',
+      billing_address: null,
+      credit_limit: 100000,
+      created_at: isoDaysAgo(180),
+    })),
+  ];
+
+  const docs: Doc[] = [];
+  const movements: Movement[] = [];
+  for (let i = 0; i < 72; i += 1) {
+    const type: Doc['type'] = i % 4 === 0 ? 'purchase' : 'sale';
+    const pool = contacts.filter((c) => c.type === (type === 'sale' ? 'customer' : 'supplier'));
+    const contact = pool[i % pool.length];
+    const product = products[(i * 5 + 3) % products.length];
+    const q = 1 + (i % 5);
+    const rate = type === 'sale' ? product.selling_price + (i % 4) * 5 : product.purchase_price + (i % 3) * 4;
+    const gstRate = product.gst_rate;
+    const taxable = round2(q * rate);
+    const tax = round2((taxable * gstRate) / 100);
+    const total = round2(taxable + tax + (type === 'purchase' ? 120 : 0));
+    const dueDays = 15 - (i % 5) * 12; // some future, some overdue
+    const date = isoDaysAgo((i * 3) % 90);
+    const dueDate = dueDays >= 0 ? isoDaysAhead(dueDays) : isoDaysAgo(-dueDays);
+    const paidRatio = i % 6 === 0 ? 1 : i % 6 === 1 || i % 6 === 2 ? 0.4 : 0;
+    const amountPaid = round2(total * paidRatio);
+    const balance = round2(total - amountPaid);
+    const status = balance <= 0.01 ? 'paid' : amountPaid > 0 ? 'partial' : 'sent';
+    docs.push({
+      id: `doc-${String(i + 1).padStart(4, '0')}`,
+      type,
+      invoice_number: `${type === 'sale' ? 'INV' : 'PUR'}/2026-27/${String(i + 1).padStart(4, '0')}`,
+      contact_id: contact.id,
+      contact_name: contact.name,
+      date,
+      due_date: dueDate,
+      status,
+      taxable_total: taxable,
+      tax_total: tax,
+      total,
+      amount_paid: amountPaid,
+      balance,
+      notes: null,
+      created_at: `${date}T10:00:00.000Z`,
+      items: [{
+        id: `item-${i + 1}`,
+        product_id: product.id,
+        product_name: product.name,
+        qty: q,
+        rate,
+        taxable_value: taxable,
+        line_total: total,
+        unit_cost: product.avg_cost,
+        gst_rate: gstRate,
+      }],
+    });
+    if (type === 'sale') product.current_stock = round2(product.current_stock - q);
+    else product.current_stock = round2(product.current_stock + q);
+    movements.push({
+      id: `mv-${i + 1}`,
+      product_id: product.id,
+      type,
+      qty: type === 'sale' ? -q : q,
+      unit_cost: product.avg_cost,
+      note: `From ${type === 'sale' ? 'invoice' : 'bill'} ${i + 1}`,
+      created_at: `${date}T10:00:00.000Z`,
+    });
+  }
+
+  const expenses: Expense[] = EXPENSE_SEED.map(([category, amount, days, note], i) => ({
+    id: `exp-${String(i + 1).padStart(3, '0')}`,
+    category,
+    amount,
+    vendor: note,
+    expense_date: isoDaysAgo(days),
+    payment_mode: 'bank',
+    notes: note,
+    created_at: `${isoDaysAgo(days)}T09:00:00.000Z`,
+  }));
+
+  return { products, contacts, docs, expenses, movements, chat: [], seq: 1000 };
+}
+
+let store: Store | null = null;
+function db(): Store {
+  if (!store) store = makeStore();
+  return store;
+}
+
+// ---------------------------------------------------------------------------
+// Derived values
+// ---------------------------------------------------------------------------
+
+function contactRow(c: Contact) {
+  const d = db();
+  const docs = d.docs.filter((doc) => doc.contact_id === c.id && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const sales = docs.filter((x) => x.type === 'sale');
+  const purchases = docs.filter((x) => x.type === 'purchase');
+  const sum = (list: Doc[], key: 'balance' | 'total' | 'amount_paid') =>
+    round2(list.reduce((a, x) => a + Number(x[key] ?? 0), 0));
+  const receivable = sum(sales, 'balance');
+  const payable = sum(purchases, 'balance');
+  const outstanding = c.type === 'supplier' ? payable : receivable;
+  const today = new Date();
+  const oldest = docs.reduce((max, doc) => {
+    if (doc.balance <= 0.01) return max;
+    const due = new Date(`${doc.due_date}T00:00:00`);
+    const days = Math.floor((today.getTime() - due.getTime()) / 86_400_000);
+    return days > max ? days : max;
+  }, 0);
+  return {
+    ...c,
+    address: c.billing_address,
+    balance_value: c.type === 'supplier' ? sum(purchases, 'total') : sum(sales, 'total'),
+    paid: c.type === 'supplier' ? sum(purchases, 'amount_paid') : sum(sales, 'amount_paid'),
+    receivable,
+    payable,
+    outstanding,
+    oldest_days: oldest,
+  };
+}
+
+function transactionRow(doc: Doc) {
+  return {
+    type: doc.type,
+    id: doc.id,
+    invoice_number: doc.invoice_number,
+    contact_id: doc.contact_id,
+    contact_name: doc.contact_name,
+    date: doc.date,
+    status: doc.status,
+    total: doc.total,
+    amount_paid: doc.amount_paid,
+    balance: doc.balance,
+    created_at: doc.created_at,
+  };
+}
+
+function reportPayload(type: string, start: string, end: string, category: string) {
+  const d = db();
+  const inRange = (date: string) => date >= start && date <= end;
+  const docs = d.docs.filter((x) => inRange(x.date) && x.status !== 'draft' && x.status !== 'cancelled');
+  const exps = d.expenses.filter((x) => inRange(x.expense_date));
+  const meta = {
+    title: {
+      'profit-loss': 'Profit & Loss Statement',
+      'sales-register': 'Sales Register',
+      'inventory-valuation': 'Inventory Valuation & Stock Movement',
+      aging: 'Receivables & Payables Aging',
+    }[type] ?? 'Report',
+    businessName: GUEST_BUSINESS.name,
+    gstin: GUEST_BUSINESS.gstin,
+    currency: 'INR',
+    startDate: start,
+    endDate: end,
+    category: category || 'All',
+  };
+
+  if (type === 'profit-loss') {
+    const sales = round2(docs.filter((x) => x.type === 'sale').reduce((a, x) => a + x.taxable_total, 0));
+    const cogs = round2(docs.filter((x) => x.type === 'sale').reduce((a, x) => a + x.items.reduce((s, i) => s + i.qty * i.unit_cost, 0), 0));
+    const gross = round2(sales - cogs);
+    const byCat = new Map<string, number>();
+    for (const e of exps) byCat.set(e.category, (byCat.get(e.category) ?? 0) + e.amount);
+    const filtered = [...byCat.entries()].filter(([c]) => !category || c === category);
+    const rows = [
+      { label: 'Gross Sales (net of GST)', amount: sales },
+      { label: 'Less: Cost of Goods Sold (COGS)', amount: -cogs },
+      { label: 'Gross Profit', amount: gross, bold: true },
+      ...filtered.sort((a, b) => b[1] - a[1]).map(([c, v]) => ({ label: `${c} expense`, amount: -round2(v) })),
+      { label: 'Total Operating Expenses', amount: -round2([...byCat.values()].reduce((a, v) => a + v, 0)), bold: true },
+      { label: 'Net Profit', amount: round2(gross - [...byCat.values()].reduce((a, v) => a + v, 0)), bold: true },
+    ];
+    const opEx = round2([...byCat.values()].reduce((a, v) => a + v, 0));
+    return {
+      type, meta,
+      columns: [
+        { key: 'label', label: 'Particular', align: 'left' },
+        { key: 'amount', label: 'Amount (₹)', align: 'right', kind: 'money' },
+      ],
+      rows,
+      kpis: [
+        { label: 'Revenue', value: sales, kind: 'money' },
+        { label: 'COGS', value: cogs, kind: 'money' },
+        { label: 'Gross Profit', value: gross, kind: 'money' },
+        { label: 'Net Profit', value: round2(gross - opEx), kind: 'money' },
+      ],
+      summary: { revenue: sales, cogs, grossProfit: gross, operatingExpenses: opEx, netProfit: round2(gross - opEx) },
+    };
+  }
+
+  if (type === 'sales-register') {
+    let list = docs.filter((x) => x.type === 'sale');
+    if (category) list = list.filter((x) => x.status === category);
+    const rows = list.map((x) => ({
+      invoice_no: x.invoice_number, date: x.date, customer: x.contact_name,
+      taxable_total: x.taxable_total, tax_total: x.tax_total, total: x.total,
+      amount_paid: x.amount_paid, balance: x.balance, status: x.status,
+    }));
+    const totalSales = round2(rows.reduce((a, r) => a + r.taxable_total, 0));
+    const collected = round2(rows.reduce((a, r) => a + r.amount_paid, 0));
+    const outstanding = round2(rows.reduce((a, r) => a + r.balance, 0));
+    return {
+      type, meta,
+      columns: [
+        { key: 'invoice_no', label: 'Invoice #' },
+        { key: 'date', label: 'Date', kind: 'date' },
+        { key: 'customer', label: 'Customer' },
+        { key: 'taxable_total', label: 'Taxable (₹)', align: 'right', kind: 'money' },
+        { key: 'tax_total', label: 'GST (₹)', align: 'right', kind: 'money' },
+        { key: 'total', label: 'Total (₹)', align: 'right', kind: 'money' },
+        { key: 'amount_paid', label: 'Paid (₹)', align: 'right', kind: 'money' },
+        { key: 'balance', label: 'Balance (₹)', align: 'right', kind: 'money' },
+        { key: 'status', label: 'Status', align: 'center' },
+      ],
+      rows,
+      kpis: [
+        { label: 'Invoices', value: rows.length, kind: 'number' },
+        { label: 'Net Sales', value: totalSales, kind: 'money' },
+        { label: 'Collected', value: collected, kind: 'money' },
+        { label: 'Outstanding', value: outstanding, kind: 'money' },
+      ],
+      summary: { totalSales, totalCollected: collected, outstanding, invoiceCount: rows.length },
+    };
+  }
+
+  if (type === 'inventory-valuation') {
+    let products = d.products.filter((p) => p.is_active);
+    if (category) products = products.filter((p) => p.category === category);
+    const rows = products.map((p) => {
+      const stock = Number(p.current_stock ?? 0);
+      const cost = Number(p.avg_cost ?? p.purchase_price);
+      const moves = d.movements.filter((m) => m.product_id === p.id && inRange(m.created_at.slice(0, 10)));
+      const qtyIn = round2(moves.filter((m) => m.qty > 0).reduce((a, m) => a + m.qty, 0));
+      const qtyOut = round2(moves.filter((m) => m.qty < 0).reduce((a, m) => a - m.qty, 0));
+      return {
+        name: p.name, sku: p.sku, category: p.category, unit: p.unit,
+        current_stock: stock, unit_cost: round2(cost), stock_value: round2(stock * cost),
+        retail_value: round2(stock * p.selling_price), qty_in: qtyIn, qty_out: qtyOut,
+        status: stock <= 0 ? 'Dead Stock' : stock <= p.min_stock_alert ? 'Low Stock' : 'Active',
+      };
+    });
+    const asset = round2(rows.reduce((a, r) => a + r.stock_value, 0));
+    return {
+      type, meta,
+      columns: [
+        { key: 'name', label: 'Product' },
+        { key: 'sku', label: 'SKU' },
+        { key: 'category', label: 'Category' },
+        { key: 'unit', label: 'Unit', align: 'center' },
+        { key: 'current_stock', label: 'Stock', align: 'right', kind: 'number' },
+        { key: 'unit_cost', label: 'Unit Cost (₹)', align: 'right', kind: 'money' },
+        { key: 'stock_value', label: 'Stock Value (₹)', align: 'right', kind: 'money' },
+        { key: 'retail_value', label: 'Retail Value (₹)', align: 'right', kind: 'money' },
+        { key: 'qty_in', label: 'Qty In', align: 'right', kind: 'number' },
+        { key: 'qty_out', label: 'Qty Out', align: 'right', kind: 'number' },
+        { key: 'status', label: 'Status', align: 'center' },
+      ],
+      rows,
+      kpis: [
+        { label: 'Stock Value', value: asset, kind: 'money' },
+        { label: 'Products', value: rows.length, kind: 'number' },
+        { label: 'Low Stock', value: rows.filter((r) => r.status === 'Low Stock').length, kind: 'number' },
+        { label: 'Dead Stock', value: rows.filter((r) => r.status === 'Dead Stock').length, kind: 'number' },
+      ],
+      summary: { assetValue: asset, productCount: rows.length },
+    };
+  }
+
+  // aging
+  const rows: Array<Record<string, unknown>> = [];
+  for (const c of d.contacts) {
+    const bal = contactRow(c);
+    const isCustomer = c.type === 'customer';
+    if (category && category !== c.type) continue;
+    if (bal.outstanding <= 0) continue;
+    const partyDocs = d.docs.filter((x) => x.contact_id === c.id && x.balance > 0.01);
+    const today = new Date();
+    const buckets = { current: 0, days_1_30: 0, days_31_60: 0, days_61_90: 0, days_90_plus: 0 };
+    for (const doc of partyDocs) {
+      const due = new Date(`${doc.due_date}T00:00:00`);
+      const days = Math.floor((today.getTime() - due.getTime()) / 86_400_000);
+      const b = days <= 0 ? 'current' : days <= 30 ? 'days_1_30' : days <= 60 ? 'days_31_60' : days <= 90 ? 'days_61_90' : 'days_90_plus';
+      buckets[b] += doc.balance;
+    }
+    rows.push({
+      party: c.name,
+      contact_type: isCustomer ? 'Customer' : 'Supplier',
+      outstanding: round2(bal.outstanding),
+      current: round2(buckets.current),
+      days_1_30: round2(buckets.days_1_30),
+      days_31_60: round2(buckets.days_31_60),
+      days_61_90: round2(buckets.days_61_90),
+      days_90_plus: round2(buckets.days_90_plus),
+    });
+  }
+  const totalReceivables = round2(rows.filter((r) => r.contact_type === 'Customer').reduce((a, r) => a + Number(r.outstanding), 0));
+  const totalPayables = round2(rows.filter((r) => r.contact_type === 'Supplier').reduce((a, r) => a + Number(r.outstanding), 0));
+  return {
+    type, meta,
+    columns: [
+      { key: 'party', label: 'Party' },
+      { key: 'contact_type', label: 'Type', align: 'center' },
+      { key: 'outstanding', label: 'Outstanding (₹)', align: 'right', kind: 'money' },
+      { key: 'current', label: 'Current (₹)', align: 'right', kind: 'money' },
+      { key: 'days_1_30', label: '1–30 days (₹)', align: 'right', kind: 'money' },
+      { key: 'days_31_60', label: '31–60 days (₹)', align: 'right', kind: 'money' },
+      { key: 'days_61_90', label: '61–90 days (₹)', align: 'right', kind: 'money' },
+      { key: 'days_90_plus', label: '90+ days (₹)', align: 'right', kind: 'money' },
+    ],
+    rows,
+    kpis: [
+      { label: 'Receivables', value: totalReceivables, kind: 'money' },
+      { label: 'Payables', value: totalPayables, kind: 'money' },
+      { label: 'Overdue', value: round2(rows.reduce((a, r) => a + Number(r.days_1_30) + Number(r.days_31_60) + Number(r.days_61_90) + Number(r.days_90_plus), 0)), kind: 'money' },
+      { label: 'Parties', value: rows.length, kind: 'number' },
+    ],
+    summary: { totalReceivables, totalPayables, parties: rows.length },
+  };
+}
+
+function dashboardPayload(range: string) {
+  const d = db();
+  const days = range === 'today' ? 1 : range === 'week' ? 7 : range === 'month' ? 30 : range === 'quarter' ? 90 : 365;
+  const start = isoDaysAgo(days - 1);
+  const end = isoDaysAgo(0);
+  const docs = d.docs.filter((x) => x.status !== 'draft' && x.status !== 'cancelled' && x.date >= start && x.date <= end);
+  const salesDocs = docs.filter((x) => x.type === 'sale');
+  const revenue = round2(salesDocs.reduce((a, x) => a + x.taxable_total, 0));
+  const cogs = round2(salesDocs.reduce((a, x) => a + x.items.reduce((s, i) => s + i.qty * i.unit_cost, 0), 0));
+  const expenses = round2(d.expenses.filter((e) => e.expense_date >= start && e.expense_date <= end).reduce((a, e) => a + e.amount, 0));
+  const netProfit = round2(revenue - cogs - expenses);
+  const marginPct = revenue > 0 ? round2((netProfit / revenue) * 100) : 0;
+  const contacts = d.contacts.map(contactRow);
+  const totalReceivables = round2(contacts.filter((c) => c.type === 'customer').reduce((a, c) => a + c.outstanding, 0));
+  // Count only the overdue documents, not the customer's whole balance: a
+  // customer with one late bill also has current invoices.
+  const todayISO = isoDaysAgo(0);
+  const overdueByContact = new Map<string, number>();
+  for (const doc of d.docs) {
+    if (doc.type !== 'sale' || doc.balance <= 0.01 || doc.status === 'cancelled') continue;
+    if (doc.due_date >= todayISO) continue;
+    overdueByContact.set(doc.contact_id, (overdueByContact.get(doc.contact_id) ?? 0) + doc.balance);
+  }
+  const overdueOutstanding = round2([...overdueByContact.values()].reduce((a, v) => a + v, 0));
+  const lowStock = d.products.filter((p) => p.current_stock <= p.min_stock_alert).slice(0, 8)
+    .map((p) => ({ name: p.name, stock: p.current_stock, min: p.min_stock_alert }));
+  const overdue = contacts
+    .filter((c) => c.type === 'customer' && (overdueByContact.get(c.id) ?? 0) > 0)
+    .sort((a, b) => (overdueByContact.get(b.id) ?? 0) - (overdueByContact.get(a.id) ?? 0))
+    .slice(0, 8)
+    .map((c) => ({
+      name: c.name,
+      outstanding: round2(overdueByContact.get(c.id) ?? 0),
+      daysOverdue: c.oldest_days,
+    }));
+  const productUnits = new Map<string, { units: number; revenue: number }>();
+  for (const doc of salesDocs) for (const i of doc.items) {
+    const cur = productUnits.get(i.product_id) ?? { units: 0, revenue: 0 };
+    cur.units += i.qty;
+    cur.revenue += i.taxable_value;
+    productUnits.set(i.product_id, cur);
+  }
+  const bestSelling = [...productUnits.entries()].sort((a, b) => b[1].units - a[1].units).slice(0, 5)
+    .map(([id, v]) => ({ name: d.products.find((p) => p.id === id)?.name ?? 'Product', units: round2(v.units), revenue: round2(v.revenue) }));
+  const highestMargin = d.products.filter((p) => p.selling_price > 0)
+    .map((p) => ({ name: p.name, marginPct: round2(((p.selling_price - p.avg_cost) / p.selling_price) * 100) }))
+    .sort((a, b) => b.marginPct - a.marginPct).slice(0, 5);
+  const monthKeys: string[] = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const dt = new Date();
+    dt.setMonth(dt.getMonth() - i);
+    monthKeys.push(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`);
+  }
+  const monthly = monthKeys.map((key) => {
+    const mDocs = d.docs.filter((x) => x.type === 'sale' && x.status !== 'cancelled' && x.date.startsWith(key));
+    const mRev = round2(mDocs.reduce((a, x) => a + x.taxable_total, 0));
+    const mCogs = round2(mDocs.reduce((a, x) => a + x.items.reduce((s, i) => s + i.qty * i.unit_cost, 0), 0));
+    const mExp = round2(d.expenses.filter((e) => e.expense_date.startsWith(key)).reduce((a, e) => a + e.amount, 0));
+    return { month: key, revenue: mRev, cogs: mCogs, expenses: mExp, netProfit: round2(mRev - mCogs - mExp) };
+  });
+  const score = Math.max(0, Math.min(100, Math.round((marginPct > 0 ? Math.min(marginPct * 10, 100) : 0) * 0.5 + 80 * 0.3 + (totalReceivables > 0 ? ((totalReceivables - overdueOutstanding) / totalReceivables) * 100 : 100) * 0.2)));
+
+  return {
+    range, periodStart: start, periodEnd: end,
+    kpis: {
+      revenue, cogs, expenses, netProfit, marginPct,
+      pendingReceivables: totalReceivables,
+      productCount: d.products.length,
+      lowStockCount: lowStock.length,
+      totalReceivables,
+      overdueOutstanding,
+    },
+    prev: { revenue: 0, cogs: 0, expenses: 0, netProfit: 0, marginPct: 0, pendingReceivables: 0, productCount: 0, lowStockCount: 0, totalReceivables: 0, overdueOutstanding: 0 },
+    trends: { revenue: null, netProfit: null, marginPct: null, expenses: null },
+    health: { score },
+    recommendations: [
+      ...(lowStock.length ? [`Reorder ${lowStock.length} low-stock items: ${lowStock.slice(0, 3).map((s) => s.name).join(', ')}.`] : []),
+      ...(overdue.length ? [`Follow up with ${overdue.length} customers with overdue dues.`] : []),
+      'Guest preview data resets on refresh — add your Supabase keys to save real work.',
+    ].slice(0, 3),
+    monthly, bestSelling, highestMargin,
+    alerts: { lowStock, overdue },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
+
+function json<T>(data: T, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function query(path: string): URLSearchParams {
+  return new URL(path, 'http://localhost').searchParams;
+}
+
+function body(init?: RequestInit): Record<string, any> {
+  if (!init?.body) return {};
+  try { return JSON.parse(String(init.body)); } catch { return {}; }
+}
+
+async function passthrough(path: string, init?: RequestInit): Promise<Response> {
+  const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+  return fetch(`${base}/api${path}`, init);
+}
+
+export async function guestFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const d = db();
+  const q = query(path);
+  const b = body(init);
+  const method = (init.method ?? 'GET').toUpperCase();
+
+  if (path === '/health') return passthrough(path, init).then((r) => r.json()) as Promise<T>;
+  if (path === '/me' && method === 'GET') {
+    return json({ user: { id: GUEST_USER_ID, email: 'developer@bizpilot.local' }, businesses: [GUEST_BUSINESS] }).json() as Promise<T>;
+  }
+  if (path === '/businesses' && method === 'POST') {
+    return json({ id: GUEST_BUSINESS.id, name: GUEST_BUSINESS.name, businessType: GUEST_BUSINESS.business_type }).json() as Promise<T>;
+  }
+  if (path.startsWith('/dashboard')) return json(dashboardPayload(q.get('range') ?? 'month')).json() as Promise<T>;
+  if (path === '/demo/status') return json({ hasData: true }).json() as Promise<T>;
+  if (path === '/demo/data') return json({ seeded: false, invoices: d.docs.length }).json() as Promise<T>;
+
+  if (path.startsWith('/products')) {
+    if (path === '/products/bulk-import' && method === 'POST') {
+      const rows = Array.isArray(b.rows) ? b.rows : [];
+      for (const r of rows) {
+        d.products.push({
+          id: uid('prod'), business_id: GUEST_BUSINESS_ID,
+          name: String(r.name ?? 'Imported product'), sku: String(r.sku ?? ''),
+          category: String(r.category ?? ''), hsn_code: '', unit: String(r.unit ?? 'pcs'),
+          purchase_price: round2(r.purchase_price), selling_price: round2(r.selling_price),
+          gst_rate: round2(r.gst_rate), min_stock_alert: round2(r.min_stock_alert),
+          current_stock: 0, avg_cost: round2(r.purchase_price), is_active: true,
+          created_at: isoDaysAgo(0), updated_at: isoDaysAgo(0),
+        });
+      }
+      return json({ data: d.products, count: rows.length }, 201).json() as Promise<T>;
+    }
+    if (path === '/products' && method === 'GET') {
+      let list = [...d.products];
+      const search = (q.get('search') ?? '').toLowerCase();
+      if (search) list = list.filter((p) => p.name.toLowerCase().includes(search) || (p.sku ?? '').toLowerCase().includes(search));
+      const cat = q.get('category');
+      if (cat) list = list.filter((p) => p.category === cat);
+      return json({ data: list }).json() as Promise<T>;
+    }
+    if (path === '/products' && method === 'POST') {
+      const p: Product = {
+        id: uid('prod'), business_id: GUEST_BUSINESS_ID,
+        name: String(b.name ?? 'New product'), sku: b.sku ?? '', category: b.category ?? '',
+        hsn_code: b.hsn_code ?? '', unit: b.unit ?? 'pcs',
+        purchase_price: round2(b.purchase_price), selling_price: round2(b.selling_price),
+        gst_rate: round2(b.gst_rate), min_stock_alert: round2(b.min_stock_alert),
+        current_stock: 0, avg_cost: round2(b.purchase_price), is_active: b.is_active ?? true,
+        created_at: isoDaysAgo(0), updated_at: isoDaysAgo(0),
+      };
+      d.products.push(p);
+      return json(p, 201).json() as Promise<T>;
+    }
+    const match = path.match(/^\/products\/([^/]+)$/);
+    if (match && method === 'PATCH') {
+      const p = d.products.find((x) => x.id === match[1]);
+      if (!p) throw new Error('Product not found');
+      Object.assign(p, b, { updated_at: isoDaysAgo(0) });
+      return json(p).json() as Promise<T>;
+    }
+  }
+
+  const movementsMatch = path.match(/^\/stock-movements\/products\/([^/]+)\/movements$/);
+  if (movementsMatch && method === 'GET') {
+    return json({ data: d.movements.filter((m) => m.product_id === movementsMatch[1]).sort((a, b2) => b2.created_at.localeCompare(a.created_at)) }).json() as Promise<T>;
+  }
+  if (path === '/stock-movements/adjustments' && method === 'POST') {
+    const p = d.products.find((x) => x.id === b.product_id);
+    if (!p) throw new Error('Product not found');
+    const qtyDelta = round2(b.qty);
+    p.current_stock = round2(p.current_stock + qtyDelta);
+    d.movements.unshift({
+      id: uid('mv'), product_id: p.id, type: 'adjustment', qty: qtyDelta,
+      unit_cost: p.avg_cost, note: b.reason ?? 'Manual adjustment', created_at: new Date().toISOString(),
+    });
+    return json({ data: d.movements[0] }, 201).json() as Promise<T>;
+  }
+
+  if (path.startsWith('/contacts')) {
+    if (path === '/contacts' && method === 'GET') {
+      let list = d.contacts.map(contactRow);
+      const t = q.get('type');
+      if (t && t !== 'all') list = list.filter((c) => c.type === t);
+      return json({ data: list }).json() as Promise<T>;
+    }
+    if (path === '/contacts' && method === 'POST') {
+      const c: Contact = {
+        id: uid('cont'), type: b.type === 'supplier' ? 'supplier' : 'customer',
+        name: String(b.name ?? 'New contact'), phone: b.phone ?? null, email: b.email ?? null,
+        gstin: b.gstin ?? null, state: b.state ?? null, billing_address: b.address ?? null,
+        credit_limit: 0, created_at: isoDaysAgo(0),
+      };
+      d.contacts.push(c);
+      return json(c, 201).json() as Promise<T>;
+    }
+  }
+
+  if (path.startsWith('/transactions')) {
+    if (path === '/transactions' && method === 'GET') {
+      let list = d.docs.map(transactionRow);
+      const t = q.get('type');
+      if (t && t !== 'all') list = list.filter((x) => x.type === t);
+      return json({ data: list, type: t ?? 'all' }).json() as Promise<T>;
+    }
+    if (path === '/transactions' && method === 'POST') {
+      const type = b.type === 'purchase' ? 'purchase' : 'sale';
+      const contact = d.contacts.find((c) => c.id === b.contact_id);
+      if (!contact) throw new Error('Contact not found');
+      const items: DocItem[] = (b.items ?? []).map((item: any) => {
+        const p = d.products.find((x) => x.id === item.product_id);
+        if (!p) throw new Error('Product not found');
+        const qv = round2(item.qty);
+        const rate = round2(item.unit_price);
+        const taxable = round2(qv * rate * (1 - round2(item.discount_pct ?? 0) / 100));
+        const gstRate = round2(item.gst_rate);
+        return {
+          id: uid('item'), product_id: p.id, product_name: p.name, qty: qv, rate,
+          taxable_value: taxable, line_total: round2(taxable * (1 + gstRate / 100)),
+          unit_cost: p.avg_cost, gst_rate: gstRate,
+        };
+      });
+      const taxableTotal = round2(items.reduce((a, i) => a + i.taxable_value, 0));
+      const taxTotal = round2(items.reduce((a, i) => a + i.taxable_value * i.gst_rate / 100, 0));
+      const total = round2(taxableTotal + taxTotal + round2(b.transport_cost ?? 0));
+      const paid = round2(b.paid_amount ?? 0);
+      const due = b.due_date ?? isoDaysAhead(15);
+      const doc: Doc = {
+        id: uid('doc'), type,
+        invoice_number: `${type === 'sale' ? 'INV' : 'PUR'}/2026-27/${String(++d.seq).padStart(4, '0')}`,
+        contact_id: contact.id, contact_name: contact.name,
+        date: isoDaysAgo(0), due_date: due,
+        status: paid >= total ? 'paid' : paid > 0 ? 'partial' : 'sent',
+        taxable_total: taxableTotal, tax_total: taxTotal, total,
+        amount_paid: paid, balance: round2(total - paid),
+        items, notes: b.notes ?? null, created_at: new Date().toISOString(),
+      };
+      d.docs.unshift(doc);
+      for (const i of items) {
+        const p = d.products.find((x) => x.id === i.product_id)!;
+        p.current_stock = round2(p.current_stock + (type === 'purchase' ? i.qty : -i.qty));
+        d.movements.unshift({
+          id: uid('mv'), product_id: p.id, type, qty: type === 'purchase' ? i.qty : -i.qty,
+          unit_cost: i.unit_cost, note: doc.invoice_number, created_at: doc.created_at,
+        });
+      }
+      if (type === 'sale' && round2(b.transport_cost ?? 0) > 0) {
+        d.expenses.unshift({
+          id: uid('exp'), category: 'transport', amount: round2(b.transport_cost),
+          vendor: null, expense_date: isoDaysAgo(0), payment_mode: 'cash',
+          notes: `Freight outward: ${doc.invoice_number}`, created_at: doc.created_at,
+        });
+      }
+      return json({ type, id: doc.id, invoice_number: doc.invoice_number }, 201).json() as Promise<T>;
+    }
+    const match = path.match(/^\/transactions\/([^/]+)$/);
+    if (match && method === 'GET') {
+      const doc = d.docs.find((x) => x.id === match[1]);
+      if (!doc) throw new Error('Transaction not found');
+      return json({
+        ...doc,
+        contact: d.contacts.find((c) => c.id === doc.contact_id) ?? null,
+        subtotal: doc.taxable_total,
+        transport_cost: doc.type === 'purchase' ? 0 : 0,
+      }).json() as Promise<T>;
+    }
+  }
+
+  if (path.startsWith('/expenses')) {
+    if (path === '/expenses' && method === 'GET') {
+      return json({ data: [...d.expenses].sort((a, b2) => b2.expense_date.localeCompare(a.expense_date)) }).json() as Promise<T>;
+    }
+    if (path === '/expenses' && method === 'POST') {
+      const e: Expense = {
+        id: uid('exp'), category: String(b.category ?? 'misc'), amount: round2(b.amount),
+        vendor: b.vendor ?? null, expense_date: b.expense_date ?? isoDaysAgo(0),
+        payment_mode: b.payment_mode ?? 'cash', notes: b.description ?? null,
+        created_at: new Date().toISOString(),
+      };
+      d.expenses.unshift(e);
+      return json(e, 201).json() as Promise<T>;
+    }
+    if (path === '/expenses/finance') {
+      const sales = round2(d.docs.filter((x) => x.type === 'sale' && x.status !== 'cancelled').reduce((a, x) => a + x.taxable_total, 0));
+      const cogs = round2(d.docs.filter((x) => x.type === 'sale' && x.status !== 'cancelled').reduce((a, x) => a + x.items.reduce((s, i) => s + i.qty * i.unit_cost, 0), 0));
+      const op = round2(d.expenses.filter((e) => e.category !== 'raw_material').reduce((a, e) => a + e.amount, 0));
+      const gross = round2(sales - cogs);
+      const net = round2(gross - op);
+      return json({
+        grossSales: sales, cogs, grossProfit: gross, operatingExpenses: op,
+        freightIn: 0, netProfit: net,
+        marginPct: sales > 0 ? round2((net / sales) * 100) : 0,
+      }).json() as Promise<T>;
+    }
+  }
+
+  if (path === '/payments' && method === 'POST') {
+    const contact = d.contacts.find((c) => c.id === b.contact_id);
+    if (!contact) throw new Error('Contact not found');
+    let remaining = round2(b.amount);
+    const docs = d.docs
+      .filter((x) => x.contact_id === contact.id && x.balance > 0.01 && x.type === (contact.type === 'supplier' ? 'purchase' : 'sale'))
+      .sort((a, b2) => a.date.localeCompare(b2.date));
+    let allocated = 0;
+    for (const doc of docs) {
+      if (remaining <= 0) break;
+      const pay = round2(Math.min(remaining, doc.balance));
+      doc.amount_paid = round2(doc.amount_paid + pay);
+      doc.balance = round2(doc.balance - pay);
+      doc.status = doc.balance <= 0.01 ? 'paid' : 'partial';
+      remaining = round2(remaining - pay);
+      allocated += 1;
+    }
+    return json({ applied: round2(b.amount) - remaining, allocated, capped: remaining > 0 }).json() as Promise<T>;
+  }
+
+  if (path.startsWith('/ai')) {
+    if (path === '/ai/history' && method === 'GET') return json({ data: d.chat }).json() as Promise<T>;
+    if (path === '/ai/history' && method === 'DELETE') { d.chat = []; return json({ ok: true }).json() as Promise<T>; }
+    if (path === '/ai/baseline') {
+      const map = new Map<string, { id: string; name: string; units_sold: number; revenue: number; cogs: number }>();
+      for (const doc of d.docs.filter((x) => x.type === 'sale' && x.status !== 'cancelled')) {
+        for (const i of doc.items) {
+          const cur = map.get(i.product_id) ?? { id: i.product_id, name: i.product_name, units_sold: 0, revenue: 0, cogs: 0 };
+          cur.units_sold += i.qty; cur.revenue += i.taxable_value; cur.cogs += i.qty * i.unit_cost;
+          map.set(i.product_id, cur);
+        }
+      }
+      const products = [...map.values()].map((p) => ({
+        ...p, units_sold: round2(p.units_sold), revenue: round2(p.revenue), cogs: round2(p.cogs),
+        gross_profit: round2(p.revenue - p.cogs),
+        margin_pct: p.revenue > 0 ? round2(((p.revenue - p.cogs) / p.revenue) * 100) : 0,
+      }));
+      const totals = products.reduce((a, p) => ({ units: a.units + p.units_sold, revenue: a.revenue + p.revenue, cogs: a.cogs + p.cogs }), { units: 0, revenue: 0, cogs: 0 });
+      return json({
+        period: 'guest-preview', products,
+        totals: { units_sold: round2(totals.units), revenue: round2(totals.revenue), cogs: round2(totals.cogs), gross_profit: round2(totals.revenue - totals.cogs) },
+      }).json() as Promise<T>;
+    }
+    if (path === '/ai/chat' && method === 'POST') {
+      const qText = String(b.message ?? '');
+      d.chat.push({ id: uid('msg'), role: 'user', content: qText, created_at: new Date().toISOString() });
+      const dash = dashboardPayload('month');
+      const answer = `Guest preview answer for “${qText}”.\n\nThis demo business has **${inr(dash.kpis.revenue)}** revenue and **${inr(dash.kpis.netProfit)}** net profit this month. Add your Supabase keys to ask questions against real tenant data.`;
+      d.chat.push({ id: uid('msg'), role: 'assistant', content: answer, created_at: new Date().toISOString() });
+      return json({ answer }).json() as Promise<T>;
+    }
+    if (path === '/ai/what-if' && method === 'POST') {
+      return json({ answer: `Guest preview: with the selected changes, projected gross profit is **${inr(b.simulated?.gross_profit ?? 0)}** against **${inr(b.current?.gross_profit ?? 0)}** today. Connect Supabase for a grounded analysis.` }).json() as Promise<T>;
+    }
+  }
+
+  if (path.startsWith('/reports')) {
+    const type = q.get('type') ?? 'profit-loss';
+    const end = q.get('end_date') ?? isoDaysAgo(0);
+    const start = q.get('start_date') ?? `${new Date().getFullYear()}-04-01`;
+    return json(reportPayload(type, start, end, q.get('category') ?? '')).json() as Promise<T>;
+  }
+
+  if (path === '/ocr/parse' && method === 'POST') {
+    const p = d.products[0];
+    return json({
+      supplier_name: SUPPLIER_NAMES[0], date: isoDaysAgo(0),
+      lines: [{ product_name: p.name, quantity: 2, unit: 'pcs', unit_price: p.selling_price, gst_rate: p.gst_rate }],
+      total_amount: round2(2 * p.selling_price * 1.05), notes: 'Guest preview extraction',
+      contact_id: d.contacts.find((c) => c.type === 'supplier')?.id ?? null,
+    }).json() as Promise<T>;
+  }
+  if (path === '/ocr/save' && method === 'POST') {
+    return json({ id: uid('doc'), bill_no: `PUR/2026-27/${d.seq + 1}`, count: (b.lines ?? []).length }, 201).json() as Promise<T>;
+  }
+
+  // Unknown paths fall through to the real API (health, future endpoints).
+  const response = await passthrough(path, init);
+  const text = await response.text();
+  if (!response.ok) throw new Error(text || `Request failed (${response.status})`);
+  return (text ? JSON.parse(text) : null) as T;
+}

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthShell } from '@/pages/auth/auth-shell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -28,7 +28,9 @@ function formErrorMessage(code?: string): string | null {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { isSupabaseConfigured, isLoading, signIn } = useAuth();
+  const [searchParams] = useSearchParams();
+  const autoGuestRef = useRef(false);
+  const { isSupabaseConfigured, isGuestModeAvailable, isLoading, signIn, signInAsGuest } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -61,10 +63,41 @@ export function LoginPage() {
     setResult({ code: outcome.code, message: outcome.message, field: outcome.field });
   };
 
+  const enterGuest = async () => {
+    const outcome = await signInAsGuest();
+    if (outcome.ok) navigate('/app/dashboard', { replace: true });
+    else setResult({ code: outcome.code, message: outcome.message });
+  };
+
+  // Developer shortcut: /login?guest=1 enters the guest preview immediately.
+  useEffect(() => {
+    if (
+      searchParams.get('guest') === '1' &&
+      isGuestModeAvailable &&
+      !autoGuestRef.current
+    ) {
+      autoGuestRef.current = true;
+      void enterGuest();
+    }
+  }, [searchParams, isGuestModeAvailable, enterGuest]);
+
   if (isLoading) return null;
 
   return (
     <AuthShell title="Sign in to BizPilot" description="Email and password only. No ads, no tracking.">
+      {isGuestModeAvailable && (
+        <Card className="mb-5 border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
+            <p className="text-[13px] font-semibold">Developer preview</p>
+            <p className="text-[12px] text-muted-foreground">
+              Open the full workspace with seeded demo data. No keys, no signup. Changes reset on refresh.
+            </p>
+            <Button size="sm" className="mt-1" onClick={() => void enterGuest()}>
+              Continue as guest
+            </Button>
+          </CardContent>
+        </Card>
+      )}
       {!isSupabaseConfigured ? (
         <Card>
           <CardContent className="space-y-3 p-6">

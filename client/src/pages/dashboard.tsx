@@ -27,7 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PageHeader } from '@/components/layout/page-header';
 import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
-import { inr, qty } from '@/lib/format';
+import { inr, inrCompact, qty } from '@/lib/format';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
@@ -356,7 +356,7 @@ function BusinessHealthCard({ data }: { data: DashboardData }) {
 
   return (
     <Card className="border-border/70 bg-card/95">
-      <CardContent className="flex items-center gap-8 p-5">
+      <CardContent className="flex flex-col items-center gap-3 p-5 text-center sm:flex-row sm:items-center sm:gap-4 sm:text-left">
         <div className="relative shrink-0">
           <HealthGauge score={score} />
           <div className="absolute -right-2 bottom-2 grid size-7 place-items-center rounded-full border border-border bg-card text-[10px] font-bold text-foreground">
@@ -365,10 +365,10 @@ function BusinessHealthCard({ data }: { data: DashboardData }) {
         </div>
         <div className="min-w-0">
           <p className={cn('text-sm font-semibold', colorClass)}>Business Health</p>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-2 space-y-1.5 text-left">
             {recs.slice(0, 2).map((rec, i) => (
-              <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
-                <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+              <li key={i} className="flex items-start gap-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                 <span>{rec}</span>
               </li>
             ))}
@@ -381,7 +381,7 @@ function BusinessHealthCard({ data }: { data: DashboardData }) {
 }
 
 function HealthGauge({ score }: { score: number }) {
-  const size = 170;
+  const size = 120;
   const strokeWidth = 12;
   const radius = size / 2 - strokeWidth / 2 - 12;
   const circumference = 2 * Math.PI * radius;
@@ -429,6 +429,14 @@ function HealthGauge({ score }: { score: number }) {
 
 function ProfitTrendCard({ data }: { data: DashboardData }) {
   const monthly = data.monthly;
+  const chartMax = Math.max(
+    1,
+    ...monthly.map((m) => Math.max(m.revenue, m.expenses, m.netProfit, 0)),
+  );
+  const chartMin = Math.min(
+    0,
+    ...monthly.map((m) => m.netProfit),
+  );
   return (
     <Card className="border-border/70 bg-card/95 lg:col-span-2">
       <CardHeader className="pb-2">
@@ -447,16 +455,22 @@ function ProfitTrendCard({ data }: { data: DashboardData }) {
             <BarChart data={monthly}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border/70" />
               <XAxis dataKey="month" tick={{ fontSize: 11, fill: undefined }} interval={0} />
-              <YAxis tick={{ fontSize: 11, fill: undefined }} domain={[0, 'dataMax']} />
+              <YAxis
+                tick={{ fontSize: 11, fill: undefined }}
+                domain={[chartMin, chartMax]}
+                ticks={chartMin < 0 ? [chartMin, 0, chartMax / 2, chartMax] : [0, chartMax / 2, chartMax]}
+                tickFormatter={(value: number) => inrCompact(value)}
+                width={58}
+              />
               <Tooltip
                 contentStyle={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
                 labelStyle={{ color: 'var(--color-foreground)' }}
-                formatter={(value) => `${inr(Number(value ?? 0))}`}
+                formatter={(value) => inr(Number(value ?? 0))}
               />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="revenue" name="Revenue" fill="var(--color-primary)" />
-              <Bar dataKey="expenses" name="Expenses" fill="var(--color-destructive)" />
-              <Bar dataKey="netProfit" name="Net profit" fill="var(--color-success)" />
+              <Bar dataKey="revenue" name="Revenue" fill="var(--color-primary)" isAnimationActive={false} />
+              <Bar dataKey="expenses" name="Expenses" fill="var(--color-destructive)" isAnimationActive={false} />
+              <Bar dataKey="netProfit" name="Net profit" fill="var(--color-success)" isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -621,7 +635,7 @@ function HorizontalBarChart({ data }: { data: Array<{ name: string; value: strin
         <Tooltip
           contentStyle={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
         />
-        <Bar dataKey="value" fill="var(--color-primary)" />
+        <Bar dataKey="value" fill="var(--color-primary)" isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

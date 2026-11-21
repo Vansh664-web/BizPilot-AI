@@ -4,10 +4,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { supabase, type Session } from '@/lib/supabase';
 import { apiFetch, setApiAuth } from '@/lib/api';
+import {
+  GUEST_BUSINESS,
+  guestSession,
+  isGuestModeAvailable,
+  isGuestSession,
+  setGuestSession,
+} from '@/lib/dev-guest';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export interface BusinessSummary {
@@ -58,6 +66,8 @@ export interface CreateBusinessResult {
 
 export interface AuthContextValue {
   isSupabaseConfigured: boolean;
+  isGuestModeAvailable: boolean;
+  isGuest: boolean;
   isLoading: boolean;
   session: Session | null;
   user: WorkspaceUser | null;
@@ -74,6 +84,7 @@ export interface AuthContextValue {
   }) => Promise<CreateBusinessResult>;
   signIn: (email: string, password: string) => Promise<LoginResult>;
   signUp: (args: { name: string; email: string; password: string }) => Promise<SignupResult>;
+  signInAsGuest: () => Promise<LoginResult>;
   signOut: () => Promise<void>;
 }
 
@@ -110,10 +121,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setLoading] = useState(true);
   const [businesses, setBusinesses] = useState<BusinessSummary[]>([]);
   const [activeBusinessId, setActiveBusinessIdState] = useState<string | null>(readStoredBusinessId);
+  const [isGuest, setIsGuest] = useState(isGuestSession);
+  const autoGuestStarted = useRef(false);
 
   const refreshWorkspace = useCallback(async (): Promise<BusinessSummary[]> => {
     setLoading(true);
+    if (isGuestSession()) {
+      const gSession = guestSession() as unknown as Session;
+      setSession(gSession);
+      setBusinesses([GUEST_BUSINESS]);
+      setIsGuest(true);
+      setLoading(false);
+      return [GUEST_BUSINESS];
+    }
     const supabaseSession = (await supabase?.auth.getSession().catch(() => null))?.data.session ?? null;
+
+    // Guest mode may have been activated while getSession() was in flight.
+    if (isGuestSession()) {
+      const gSession = guestSession() as unknown as Session;
+      setSession(gSession);
+      setBusinesses([GUEST_BUSINESS]);
+      setIsGuest(true);
+      setLoading(false);
+      return [GUEST_BUSINESS];
+    }
 
     // React state has not flushed yet, so the normal effect that syncs the API
     // client would still send the OLD token. Set it synchronously before /me.
@@ -276,17 +307,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const signInAsGuest = useCallback(async (): Promise<LoginResult> => {
+    if (!isGuestModeAvailable()) {
+      return { ok: false, code: 'GUEST_MODE_UNAVAILABLE', message: 'Guest mode is only available in local development.' };
+    }
+    setGuestSession(true);
+    setIsGuest(true);
+    setSession(guestSession() as unknown as Session);
+    setBusinesses([GUEST_BUSINESS]);
+    setActiveBusinessIdState(GUEST_BUSINESS.id);
+    writeStoredBusinessId(GUEST_BUSINESS.id);
+    setApiAuth({ accessToken: 'dev-guest-token', businessId: GUEST_BUSINESS.id });
+    setLoading(false);
+    return { ok: true };
+  }, []);
+
   const signOut = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut().catch(() => null);
+    if (isGuestSession()) {
+      setGuestSession(false);
+      setIsGuest(false);
+    }
+    if (supabase) await supabase.auth.signOut().catch(() => null);
     setSession(null);
     setBusinesses([]);
     writeStoredBusinessId(null);
+    setApiAuth({ accessToken: null, businessId: null });
   }, []);
+
+  // Developer shortcut: ?guest=1 on any local URL opens the preview workspace.
+  useEffect(() => {
+    if (autoGuestStarted.current || isGuestSession()) return;
+    if (new URLSearchParams(window.location.search).get('guest') !== '1') return;
+    if (!isGuestModeAvailable()) return;
+    autoGuestStarted.current = true;
+    void signInAsGuest();
+  }, [signInAsGuest]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       isSupabaseConfigured: Boolean(supabase),
+      isGuestModeAvailable: isGuestModeAvailable(),
+      isGuest,
       isLoading,
       session,
       user: session ? { id: session.user.id, email: session.user.email ?? null } : null,
@@ -299,10 +360,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       createBusiness,
       signIn,
       signUp,
+      signInAsGuest,
       signOut,
     }),
     [
       isLoading,
+      isGuest,
       session,
       businesses,
       activeBusinessId,
@@ -311,6 +374,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       createBusiness,
       signIn,
       signUp,
+      signInAsGuest,
       signOut,
     ],
   );

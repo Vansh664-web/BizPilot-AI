@@ -99,6 +99,18 @@ curl http://localhost:3001/api/health
 A healthy response reports `supabase: configured` and `gemini: configured`. When keys are
 missing, non-auth routes still start so the setup panel can guide you.
 
+### Developer guest preview (no keys needed)
+
+In a local dev build on `localhost` / `127.0.0.1`, the sign-in and sign-up screens show a
+**Continue as guest** button. It opens a seeded, in-memory demo workspace with products,
+parties, invoices, expenses, reports and AI previews. Guest writes are discarded on refresh.
+
+Developer shortcut: open **http://localhost:5173/login?guest=1** — or add `?guest=1` to any
+local app URL — to enter the preview immediately.
+
+Guest mode is gated to development — production builds never show or accept it unless
+`VITE_DEV_GUEST_MODE=true` is explicitly set at build time.
+
 ---
 
 ## 4. Deployment
