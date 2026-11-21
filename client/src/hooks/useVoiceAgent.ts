@@ -93,31 +93,52 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
   }, []);
 
   const speak = useCallback((text: string, lang: 'hi' | 'en' | 'hinglish') => {
-    if (typeof window === 'undefined' || !window.speechSynthesis || mutedRef.current || !text.trim()) {
-      if (continuousRef.current) setTimeout(() => startListening(), 250);
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || mutedRef.current || !text.trim()) {
+      if (continuousRef.current) setTimeout(() => { if (usingFallbackRef.current) void startMediaRecording(); else startListening(); }, 250);
       else setStatus('idle');
       return;
     }
-    window.speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(text);
+
+    const synth = window.speechSynthesis;
+    try { synth.cancel(); } catch { /* ignore */ }
+    try { synth.resume(); } catch { /* ignore */ }
+
+    const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice(lang);
-    if (voice) utt.voice = voice;
-    utt.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
-    utt.rate = rateRef.current;
-    utt.onstart = () => setStatus('speaking');
-    utt.onend = () => {
+    if (voice) utterance.voice = voice;
+    utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+    utterance.rate = rateRef.current;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
       if (continuousRef.current && !mutedRef.current) {
         if (usingFallbackRef.current) void startMediaRecording();
         else startListening();
-      } else setStatus('idle');
+      } else {
+        setStatus('idle');
+      }
     };
-    utt.onerror = () => {
-      if (continuousRef.current && !mutedRef.current) {
-        if (usingFallbackRef.current) void startMediaRecording();
-        else startListening();
-      } else setStatus('idle');
+
+    utterance.onstart = () => setStatus('speaking');
+    utterance.onend = finish;
+    utterance.onerror = (e) => {
+      console.warn('[voice] speechSynthesis error', e);
+      finish();
     };
-    window.speechSynthesis.speak(utt);
+
+    setStatus('speaking');
+    try {
+      synth.speak(utterance);
+      // Chrome sometimes pauses synthesis; nudge it.
+      setTimeout(() => { try { synth.resume(); } catch { /* ignore */ } }, 250);
+    } catch (e) {
+      console.warn('[voice] speak failed', e);
+      finish();
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -181,7 +202,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       return;
     }
     try {
-      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); window.speechSynthesis.resume(); } catch { /* ignore */ } }
       cleanupMedia();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -275,7 +296,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     }
     usingFallbackRef.current = false;
     try { recognitionRef.current?.stop?.(); } catch { /* ignore */ }
-    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+    if (typeof window !== 'undefined' && window.speechSynthesis) { try { window.speechSynthesis.cancel(); window.speechSynthesis.resume(); } catch { /* ignore */ } }
     const recognition = new Ctor();
     recognitionRef.current = recognition;
     recognition.continuous = false;

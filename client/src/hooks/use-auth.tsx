@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase, type Session } from '@/lib/supabase';
 import { apiFetch, setApiAuth } from '@/lib/api';
 import {
@@ -117,12 +118,14 @@ function mapError(error: { code?: string; message?: string; hint?: string }, fal
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate();
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setLoading] = useState(true);
   const [businesses, setBusinesses] = useState<BusinessSummary[]>([]);
   const [activeBusinessId, setActiveBusinessIdState] = useState<string | null>(readStoredBusinessId);
   const [isGuest, setIsGuest] = useState(isGuestSession);
   const autoGuestStarted = useRef(false);
+  const autoPreviewStarted = useRef(false);
 
   const refreshWorkspace = useCallback(async (): Promise<BusinessSummary[]> => {
     setLoading(true);
@@ -342,6 +345,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     autoGuestStarted.current = true;
     void signInAsGuest();
   }, [signInAsGuest]);
+
+  /**
+   * No Supabase keys yet? In local development, skip the dead-end sign-in
+   * screen and open the seeded developer workspace automatically. This runs
+   * once per page load; signing out returns to a working login screen.
+   */
+  useEffect(() => {
+    if (isLoading || autoPreviewStarted.current) return;
+    if (supabase || session || isGuestSession()) return;
+    if (!isGuestModeAvailable()) return;
+    if (new URLSearchParams(window.location.search).get('noGuest') === '1') return;
+    autoPreviewStarted.current = true;
+    void signInAsGuest().then((result) => {
+      if (result.ok && ['/', '/login', '/signup'].includes(window.location.pathname)) {
+        navigate('/app/dashboard', { replace: true });
+      }
+    });
+  }, [isLoading, session, supabase, signInAsGuest, navigate]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

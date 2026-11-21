@@ -91,7 +91,7 @@ export function SignupPage() {
       title="Create your account"
       description="Two minutes. Then your business numbers start."
     >
-      {isGuestModeAvailable && (
+      {isGuestModeAvailable && isSupabaseConfigured && (
         <Card className="mb-5 border-primary/30 bg-primary/5">
           <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
             <p className="text-[13px] font-semibold">Developer preview</p>
@@ -111,9 +111,25 @@ export function SignupPage() {
         </Card>
       )}
       {!isSupabaseConfigured ? (
-        <Card>
-          <CardContent className="p-6 text-center text-sm text-muted-foreground">
-            Supabase is not configured yet. Sign-up requires browser and server keys.
+        <Card className="border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
+            <p className="text-[13px] font-semibold">Local developer preview is active</p>
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              Add Supabase keys to enable real accounts. Until then, explore the full app with a
+              seeded demo workspace — no signup needed.
+            </p>
+            <Button
+              size="sm"
+              className="mt-1"
+              onClick={() => void signInAsGuest().then((outcome) => {
+                if (outcome.ok) navigate('/app/dashboard', { replace: true });
+              })}
+            >
+              Open demo workspace
+            </Button>
+            <a href="?noGuest=1" className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:underline">
+              Stay on this screen
+            </a>
           </CardContent>
         </Card>
       ) : (

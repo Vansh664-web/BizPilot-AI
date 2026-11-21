@@ -85,7 +85,7 @@ export function LoginPage() {
 
   return (
     <AuthShell title="Sign in to BizPilot" description="Email and password only. No ads, no tracking.">
-      {isGuestModeAvailable && (
+      {isGuestModeAvailable && isSupabaseConfigured && (
         <Card className="mb-5 border-primary/30 bg-primary/5">
           <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
             <p className="text-[13px] font-semibold">Developer preview</p>
@@ -99,12 +99,23 @@ export function LoginPage() {
         </Card>
       )}
       {!isSupabaseConfigured ? (
-        <Card>
-          <CardContent className="space-y-3 p-6">
-            <p className="text-center text-sm text-muted-foreground">
-              Supabase is not configured yet. Sign-in requires browser and server keys — come back
-              when your workspace is live.
+        <Card className="border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
+            <p className="text-[13px] font-semibold">You’re in local developer preview</p>
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              Supabase keys aren’t configured, so real accounts are unavailable. Open the seeded
+              workspace now — add your keys to <code>client/.env</code> and <code>server/.env</code>{' '}
+              whenever you want real sign-in.
             </p>
+            <Button size="sm" className="mt-1" onClick={() => void enterGuest()}>
+              Open demo workspace
+            </Button>
+            <a
+              href="?noGuest=1"
+              className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+            >
+              Stay on this screen
+            </a>
           </CardContent>
         </Card>
       ) : (
