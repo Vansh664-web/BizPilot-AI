@@ -97,7 +97,7 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/app/reports',
         icon: BarChart3,
         description: 'Profitability, GST, ageing and exportable registers.',
-        phase: 'Phase 6',
+        phase: 'Phase 9',
       },
     ],
   },

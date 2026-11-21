@@ -6,7 +6,7 @@ import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
 
 const expenseCreateSchema = z.object({
-  category: z.enum(['transport', 'freight', 'electricity', 'salary', 'rent', 'packaging', 'utilities', 'misc', 'maintenance', 'marketing', 'other']),
+  category: z.enum(['transport', 'freight', 'electricity', 'salary', 'rent', 'packaging', 'utilities', 'misc', 'maintenance', 'marketing', 'raw_material', 'other']),
   amount: z.number().gt(0).max(1_000_000),
   vendor: z.string().trim().max(160).nullable().optional(),
   expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(() => new Date().toISOString().slice(0, 10)),

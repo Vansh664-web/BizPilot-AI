@@ -60,9 +60,12 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   create type public.expense_category as enum (
     'rent', 'salary', 'freight', 'utilities', 'packaging', 'marketing', 'transport', 'misc',
-    'electricity', 'raw_material', 'other'
+    'electricity', 'raw_material', 'maintenance', 'other'
   );
 exception when duplicate_object then null; end $$;
+
+-- Existing workspaces created before the maintenance category was added.
+alter type public.expense_category add value if not exists 'maintenance';
 
 do $$ begin
   create type public.ai_insight_kind as enum (
@@ -1214,6 +1217,26 @@ join public.contacts p on p.id = i.contact_id
 where i.status not in ('draft', 'cancelled')
   and i.balance > 0
 group by i.business_id, i.contact_id, p.name, p.phone;
+
+create or replace view public.v_payables_aging
+with (security_invoker = true) as
+select
+  pu.business_id,
+  pu.contact_id,
+  c.name as party_name,
+  c.phone,
+  count(*) as open_purchases,
+  sum(pu.balance) as outstanding,
+  sum(case when pu.due_date is null or pu.due_date >= current_date then pu.balance else 0 end) as not_due,
+  sum(case when current_date - pu.due_date between 1 and 30 then pu.balance else 0 end) as days_1_30,
+  sum(case when current_date - pu.due_date between 31 and 60 then pu.balance else 0 end) as days_31_60,
+  sum(case when current_date - pu.due_date between 61 and 90 then pu.balance else 0 end) as days_61_90,
+  sum(case when current_date - pu.due_date > 90 then pu.balance else 0 end) as days_90_plus
+from public.purchases pu
+join public.contacts c on c.id = pu.contact_id
+where pu.status not in ('draft', 'cancelled')
+  and pu.balance > 0
+group by pu.business_id, pu.contact_id, c.name, c.phone;
 
 create or replace view public.v_invoice_profit
 with (security_invoker = true) as
