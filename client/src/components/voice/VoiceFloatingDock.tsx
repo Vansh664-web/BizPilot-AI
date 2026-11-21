@@ -25,7 +25,7 @@ export function VoiceFloatingDock() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-[70] w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-emerald-500/30 bg-[#14161A] text-white shadow-[0_0_40px_rgba(16,185,129,0.18)] backdrop-blur">
+    <div className="fixed bottom-4 right-3 z-[70] w-[min(340px,calc(100vw-1.5rem))] rounded-2xl border border-emerald-500/30 bg-[#14161A] text-white shadow-[0_0_40px_rgba(16,185,129,0.18)] backdrop-blur sm:bottom-5 sm:right-5">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <span className={`size-2.5 rounded-full ${active ? 'bg-emerald-400 animate-pulse' : 'bg-white/30'}`} />

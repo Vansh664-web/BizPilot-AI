@@ -147,12 +147,12 @@ export function AppShell() {
         </SheetContent>
       </Sheet>
 
-      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 pb-28 sm:px-6 sm:pb-8 lg:px-8">
         <Outlet />
       </main>
 
-      <footer className="mx-auto flex max-w-[1600px] items-center justify-between px-4 pb-6 text-[10.5px] text-muted-foreground sm:px-6 lg:px-8">
-        <span className="flex items-center gap-1.5"><ShieldCheck className="size-3" /> Server-side AI · RLS on every table</span>
+      <footer className="mx-auto flex max-w-[1600px] flex-col gap-2 px-4 pb-24 text-[10.5px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-6 lg:px-8">
+        <span className="flex items-center gap-1.5"><ShieldCheck className="size-3 shrink-0" /> Server-side AI · RLS on every table</span>
         <span>BizPilot AI · Your Business. Your Data.</span>
       </footer>
 

@@ -154,11 +154,18 @@
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
     scroll-behavior: smooth;
+    overflow-x: hidden;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-feature-settings: 'cv11', 'ss01';
+    overflow-x: hidden;
+    width: 100%;
+  }
+
+  img, video, canvas, svg {
+    max-width: 100%;
   }
 
   ::selection {
