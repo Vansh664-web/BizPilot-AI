@@ -46,7 +46,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ArcGauge } from '@/components/dashboard/arc-gauge';
 import { AreaSparkline, BarSparkline } from '@/components/dashboard/sparkline';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
-import { VoiceCommandCenterCard } from '@/components/voice/VoiceCommandCenterCard';
 import { useVoiceActions } from '@/components/voice/voice-context';
 import { apiFetch } from '@/lib/api';
 import { formatDate, inr, inrCompact, pct } from '@/lib/format';
@@ -276,8 +275,6 @@ export function DashboardPage() {
         copilotOpen={copilotOpen}
         onToggleCopilot={() => setCopilotOpen((v) => !v)}
       />
-
-      <VoiceCommandCenterCard />
 
       <button
         type="button"

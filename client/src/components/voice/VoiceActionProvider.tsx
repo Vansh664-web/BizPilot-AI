@@ -89,6 +89,10 @@ export function VoiceActionProvider({ children }: { children: React.ReactNode })
   }, [navigate, setTheme, theme]);
 
   const handleError = useCallback((message: string) => {
+    if (message.toLowerCase().includes('switching to secure gemini audio recording')) {
+      toast.info('Switching to Gemini audio mode', { description: message });
+      return;
+    }
     toast.error('Voice command failed', { description: message });
   }, []);
 

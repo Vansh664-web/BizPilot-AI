@@ -145,7 +145,7 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
 
     const { data: contact } = await admin
       .from('contacts')
-      .select('id, type, name, company_name, category, phone, whatsapp, email, gstin, state, billing_address, credit_limit, payment_terms, created_at')
+      .select('id, type, name, company_name, category, phone, whatsapp, email, gstin, state, billing_address, address:billing_address, credit_limit, payment_terms, created_at')
       .eq('id', id)
       .eq('business_id', ctx.businessId)
       .maybeSingle();
@@ -160,7 +160,7 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
       (from, to) =>
         admin
           .from(table)
-          .select(`id, ${docNo}, date, due_date, total, amount_paid, balance, status`)
+          .select(`id, ${docNo}, date, due_date, subtotal, taxable_total, tax_total, total, amount_paid, balance, status`)
           .eq('business_id', ctx.businessId)
           .eq('contact_id', id)
           .order('date', { ascending: false })
@@ -173,9 +173,10 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
           (from, to) =>
             admin
               .from(itemsTable)
-              .select('product_id, description, qty, taxable_value')
+              .select(`id, ${isSupplier ? 'purchase_id' : 'invoice_id'}, product_id, description, qty, unit, rate, discount_pct, taxable_value, gst_rate, tax_amount, line_total`)
               .eq('business_id', ctx.businessId)
               .in(isSupplier ? 'purchase_id' : 'invoice_id', docIds)
+              .order('id', { ascending: true })
               .range(from, to),
           'CLIENT_ITEMS_FAILED',
         )
@@ -192,14 +193,54 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
       'CLIENT_LEDGER_FAILED',
     );
 
-    const favorites = new Map<string, { name: string; qty: number; revenue: number }>();
+    const parentField = isSupplier ? 'purchase_id' : 'invoice_id';
+    const itemsByDoc = new Map<string, Array<Record<string, unknown>>>();
     for (const item of items) {
-      const pid = String(item.product_id ?? item.description ?? 'unknown');
-      const cur = favorites.get(pid) ?? { name: String(item.description ?? 'Product'), qty: 0, revenue: 0 };
-      cur.qty += Number(item.qty ?? 0);
-      cur.revenue += Number(item.taxable_value ?? 0);
-      favorites.set(pid, cur);
+      const docId = String(item[parentField] ?? '');
+      if (!docId) continue;
+      const list = itemsByDoc.get(docId) ?? [];
+      list.push({
+        ...item,
+        product_name: String(item.description ?? 'Product'),
+        qty: Number(item.qty ?? 0),
+        rate: Number(item.rate ?? 0),
+        taxable_value: Number(item.taxable_value ?? 0),
+        line_total: Number(item.line_total ?? 0),
+      });
+      itemsByDoc.set(docId, list);
     }
+
+    const favorites = new Map<string, { name: string; qty: number; revenue: number; orders: number }>();
+    for (const list of itemsByDoc.values()) {
+      const seenInDoc = new Set<string>();
+      for (const item of list) {
+        const pid = String(item.product_id ?? item.description ?? 'unknown');
+        const cur = favorites.get(pid) ?? {
+          name: String(item.product_name ?? 'Product'),
+          qty: 0,
+          revenue: 0,
+          orders: 0,
+        };
+        cur.qty += Number(item.qty ?? 0);
+        cur.revenue += Number(item.taxable_value ?? 0);
+        if (!seenInDoc.has(pid)) { cur.orders += 1; seenInDoc.add(pid); }
+        favorites.set(pid, cur);
+      }
+    }
+    const allProducts = [...favorites.values()]
+      .sort((a, b) => b.qty - a.qty)
+      .map((p) => ({
+        ...p,
+        qty: round2(p.qty),
+        revenue: round2(p.revenue),
+        avgOrderValue: p.orders ? round2(p.revenue / p.orders) : 0,
+      }));
+    const enrichedDocs = docs.slice(0, 25).map((d) => ({
+      ...d,
+      items: itemsByDoc.get(String(d.id)) ?? [],
+      itemCount: (itemsByDoc.get(String(d.id)) ?? []).length,
+    }));
+
     const total = docs.reduce((a, d) => a + Number(d.total ?? 0), 0);
     const lastOrder = docs.length ? String(docs[0].date ?? '') : null;
     const daysSince = lastOrder
@@ -208,9 +249,10 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
 
     res.json({
       contact,
-      history: docs.slice(0, 25),
+      history: enrichedDocs,
       ledger: payments.slice(0, 25),
-      favoriteSkus: [...favorites.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
+      favoriteSkus: allProducts.slice(0, 5),
+      allProducts,
       averageOrderValue: docs.length ? round2(total / docs.length) : 0,
       lifetimeValue: round2(total),
       lastOrderDate: lastOrder,

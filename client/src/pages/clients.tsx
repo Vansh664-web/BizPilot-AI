@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock3,
   Mail,
+  MapPin,
   MessageCircle,
+  Phone,
   Plus,
   Search,
   ShieldAlert,
@@ -52,11 +56,43 @@ interface Client {
   total_lifetime_value?: number;
 }
 
+interface ProfileLineItem {
+  product_name: string;
+  qty: number;
+  rate: number;
+  taxable_value: number;
+  line_total: number;
+  gst_rate?: number;
+}
+interface ProfileDoc {
+  id: string;
+  invoice_no?: string;
+  bill_no?: string;
+  date: string;
+  due_date?: string | null;
+  subtotal?: number;
+  taxable_total?: number;
+  tax_total?: number;
+  total: number;
+  amount_paid: number;
+  balance: number;
+  status: string;
+  items: ProfileLineItem[];
+  itemCount: number;
+}
+interface ProfileSku {
+  name: string;
+  qty: number;
+  revenue: number;
+  orders: number;
+  avgOrderValue: number;
+}
 interface Profile {
   contact: Client;
-  history: Array<Record<string, any>>;
+  history: ProfileDoc[];
   ledger: Array<Record<string, any>>;
-  favoriteSkus: Array<{ name: string; qty: number; revenue: number }>;
+  favoriteSkus: ProfileSku[];
+  allProducts: ProfileSku[];
   averageOrderValue: number;
   lifetimeValue: number;
   lastOrderDate: string | null;
@@ -66,6 +102,7 @@ interface Profile {
 
 export function ClientsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -89,6 +126,14 @@ export function ClientsPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Deep link: /app/clients?client=<id> opens that client's full profile.
+  useEffect(() => {
+    const id = searchParams.get('client');
+    if (!id || !clients.length) return;
+    const target = clients.find((c) => c.id === id);
+    if (target && !selected) void openProfile(target);
+  }, [searchParams, clients, selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openProfile = async (client: Client) => {
     setSelected(client);
@@ -235,6 +280,35 @@ export function ClientsPage() {
   );
 }
 
+function DetailItem({
+  label,
+  value,
+  icon: Icon,
+  href,
+}: {
+  label: string;
+  value: string;
+  icon: typeof Building2;
+  href?: string;
+}) {
+  return (
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+      {href && value !== '—' ? (
+        <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" className="mt-1 flex items-center gap-1.5 text-[12.5px] text-primary hover:underline">
+          <Icon className="size-3.5 shrink-0" />
+          <span className="truncate">{value}</span>
+        </a>
+      ) : (
+        <p className="mt-1 flex items-center gap-1.5 text-[12.5px]">
+          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{value}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function StatCard({ label, value, icon: Icon, tone = 'default' }: { label: string; value: string; icon: typeof Building2; tone?: 'default' | 'success' | 'warning' | 'danger' }) {
   const tones = {
     default: 'bg-primary/10 text-primary',
@@ -263,6 +337,9 @@ function ClientProfile({
   onSettle: () => void;
   onReminder: () => void;
 }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const contact = profile?.contact ?? client;
+
   return (
     <div className="space-y-5">
       <Button variant="ghost" size="sm" className="rounded-full" onClick={onBack}>
@@ -298,6 +375,47 @@ function ClientProfile({
             <StatCard label="Last order" value={profile.lastOrderDate ? formatDate(profile.lastOrderDate) : '—'} icon={Clock3} tone={profile.churnRisk === 'high' ? 'danger' : 'default'} />
           </div>
 
+          <Card className="exec-card">
+            <CardHeader className="border-b border-border pb-3">
+              <CardTitle className="text-[14px]">Contact & billing details</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailItem label="Client name" value={contact.name} icon={Building2} />
+              <DetailItem label="Company / shop" value={contact.company_name || '—'} icon={Building2} />
+              <DetailItem label="Category" value={contact.category ?? 'Retailer'} icon={Building2} />
+              <DetailItem
+                label="Phone"
+                value={contact.phone || '—'}
+                icon={Phone}
+                href={contact.phone ? `tel:${contact.phone}` : undefined}
+              />
+              <DetailItem
+                label="WhatsApp"
+                value={contact.whatsapp || '—'}
+                icon={MessageCircle}
+                href={contact.whatsapp ? `https://wa.me/${contact.whatsapp.replace(/\D/g, '')}` : undefined}
+              />
+              <DetailItem
+                label="Email"
+                value={contact.email || '—'}
+                icon={Mail}
+                href={contact.email ? `mailto:${contact.email}` : undefined}
+              />
+              <DetailItem label="GSTIN" value={contact.gstin || '—'} icon={CheckCircle2} />
+              <DetailItem label="State" value={contact.state || '—'} icon={MapPin} />
+              <DetailItem label="Payment terms" value={contact.payment_terms ?? 'Net 30'} icon={Clock3} />
+              <DetailItem label="Credit limit" value={inr(contact.credit_limit ?? 0)} icon={Wallet} />
+              <DetailItem label="Outstanding balance" value={inr(client.outstanding)} icon={Wallet} />
+              <div className="sm:col-span-2 lg:col-span-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Billing address</p>
+                <p className="mt-1 flex items-start gap-2 text-[12.5px]">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                  {contact.address || 'No address on file'}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card className={cn('exec-card border-l-4', profile.churnRisk === 'high' ? 'border-l-destructive' : profile.churnRisk === 'medium' ? 'border-l-warning' : 'border-l-success')}>
             <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-[14px]"><Sparkles className="size-4 text-success" /> AI Client Health & Churn Risk</CardTitle></CardHeader>
             <CardContent>
@@ -313,21 +431,104 @@ function ClientProfile({
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Card className="exec-card overflow-hidden">
-              <CardHeader className="border-b border-border pb-3"><CardTitle className="text-[14px]">Purchase history</CardTitle></CardHeader>
+              <CardHeader className="border-b border-border pb-3">
+                <CardTitle className="text-[14px]">Bill history — {profile.history.length} documents</CardTitle>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Click a bill to see every product, quantity and amount.</p>
+              </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
+                <div className="max-h-[520px] overflow-auto">
                   <Table>
-                    <TableHeader><TableRow><TableHead>Document</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-8" />
+                        <TableHead>Bill / Date</TableHead>
+                        <TableHead>Products</TableHead>
+                        <TableHead className="text-right">Bill amount</TableHead>
+                        <TableHead className="text-right">Paid</TableHead>
+                        <TableHead className="text-right">Balance</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
                     <TableBody>
-                      {profile.history.map((h) => (
-                        <TableRow key={h.id}>
-                          <TableCell className="font-mono text-[11px]">{h.invoice_no ?? h.bill_no}</TableCell>
-                          <TableCell className="text-[11px] text-muted-foreground">{formatDate(h.date)}</TableCell>
-                          <TableCell className="num text-right text-[12px]">{inr(h.total)}</TableCell>
-                          <TableCell className="text-[11px] capitalize">{h.status}</TableCell>
-                        </TableRow>
-                      ))}
-                      {!profile.history.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-[12px] text-muted-foreground">No orders yet.</TableCell></TableRow>}
+                      {profile.history.map((h) => {
+                        const open = expanded === h.id;
+                        return (
+                          <Fragment key={h.id}>
+                            <TableRow
+                              className="cursor-pointer hover:bg-muted/40"
+                              onClick={() => setExpanded(open ? null : h.id)}
+                            >
+                              <TableCell>
+                                <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-180')} />
+                              </TableCell>
+                              <TableCell>
+                                <p className="font-mono text-[11px] font-medium">{h.invoice_no ?? h.bill_no}</p>
+                                <p className="text-[10px] text-muted-foreground">{formatDate(h.date)}</p>
+                              </TableCell>
+                              <TableCell className="max-w-[180px] truncate text-[11px] text-muted-foreground">
+                                {h.items.length
+                                  ? h.items.map((i) => i.product_name).join(', ')
+                                  : `${h.itemCount ?? 0} line items`}
+                              </TableCell>
+                              <TableCell className="num text-right text-[12px] font-semibold">{inr(h.total)}</TableCell>
+                              <TableCell className="num text-right text-[11.5px] text-success">{inr(h.amount_paid)}</TableCell>
+                              <TableCell className="num text-right text-[11.5px]">{inr(h.balance)}</TableCell>
+                              <TableCell>
+                                <span className={cn(
+                                  'rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize',
+                                  h.status === 'paid' ? 'bg-success/10 text-success'
+                                    : h.status === 'overdue' ? 'bg-destructive/10 text-destructive'
+                                      : 'bg-warning/10 text-warning',
+                                )}>
+                                  {h.status}
+                                </span>
+                              </TableCell>
+                            </TableRow>
+                            {open && (
+                              <TableRow className="bg-muted/20 hover:bg-muted/20">
+                                <TableCell colSpan={7} className="p-3">
+                                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Line items</p>
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[520px] text-[11.5px]">
+                                      <thead>
+                                        <tr className="border-b border-border text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+                                          <th className="py-1.5">Product</th>
+                                          <th className="text-right py-1.5">Qty</th>
+                                          <th className="text-right py-1.5">Rate</th>
+                                          <th className="text-right py-1.5">Taxable</th>
+                                          <th className="text-right py-1.5">GST</th>
+                                          <th className="text-right py-1.5">Line total</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {h.items.map((item, i) => (
+                                          <tr key={i} className="border-b border-border/50 last:border-0">
+                                            <td className="py-1.5">{item.product_name}</td>
+                                            <td className="num text-right py-1.5">{qtyNumber(item.qty)}</td>
+                                            <td className="num text-right py-1.5">{inr(item.rate)}</td>
+                                            <td className="num text-right py-1.5">{inr(item.taxable_value)}</td>
+                                            <td className="num text-right py-1.5">{item.gst_rate ?? 0}%</td>
+                                            <td className="num text-right py-1.5 font-semibold">{inr(item.line_total)}</td>
+                                          </tr>
+                                        ))}
+                                        {!h.items.length && (
+                                          <tr><td colSpan={6} className="py-3 text-center text-muted-foreground">No line items stored for this bill.</td></tr>
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                  <div className="mt-2 flex flex-wrap justify-end gap-x-6 gap-y-1 text-[11px]">
+                                    {h.subtotal !== undefined && <span>Subtotal <span className="num font-semibold">{inr(h.subtotal)}</span></span>}
+                                    {h.tax_total !== undefined && <span>GST <span className="num font-semibold">{inr(h.tax_total)}</span></span>}
+                                    <span>Total <span className="num font-semibold text-primary">{inr(h.total)}</span></span>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                      {!profile.history.length && <TableRow><TableCell colSpan={7} className="py-8 text-center text-[12px] text-muted-foreground">No bills yet.</TableCell></TableRow>}
                     </TableBody>
                   </Table>
                 </div>
@@ -336,15 +537,29 @@ function ClientProfile({
 
             <div className="space-y-4">
               <Card className="exec-card">
-                <CardHeader className="pb-2"><CardTitle className="text-[14px]">Most-ordered SKUs</CardTitle></CardHeader>
-                <CardContent className="space-y-2">
-                  {profile.favoriteSkus.map((s, i) => (
-                    <div key={i} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-3 py-2">
-                      <span className="min-w-0 truncate text-[12px]">{s.name}</span>
-                      <span className="num shrink-0 text-[11px] text-muted-foreground">{qtyNumber(s.qty)} units · {inrCompact(s.revenue)}</span>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-[14px]">Products this client buys</CardTitle>
+                  <p className="text-[11px] text-muted-foreground">
+                    {profile.allProducts?.length ?? 0} unique SKUs across {profile.history.length} bills
+                  </p>
+                </CardHeader>
+                <CardContent className="max-h-[300px] space-y-2 overflow-y-auto">
+                  {(profile.allProducts ?? profile.favoriteSkus).map((s, i) => (
+                    <div key={`${s.name}-${i}`} className="rounded-xl border border-border bg-muted/20 px-3 py-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate text-[12px] font-medium">{s.name}</span>
+                        <span className="num shrink-0 text-[11.5px] font-semibold">{inrCompact(s.revenue)}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-4 text-[10.5px] text-muted-foreground">
+                        <span>{qtyNumber(s.qty)} units</span>
+                        <span>{s.orders ?? 0} orders</span>
+                        <span>Avg {inr(s.avgOrderValue ?? 0)}/order</span>
+                      </div>
                     </div>
                   ))}
-                  {!profile.favoriteSkus.length && <p className="py-4 text-center text-[12px] text-muted-foreground">No products recorded.</p>}
+                  {!(profile.allProducts ?? profile.favoriteSkus).length && (
+                    <p className="py-4 text-center text-[12px] text-muted-foreground">No products recorded.</p>
+                  )}
                 </CardContent>
               </Card>
 

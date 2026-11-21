@@ -37,7 +37,21 @@ export function VoiceReminderModal({ draft, onClose }: { draft: ReminderDraft | 
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2 justify-end">
-          <Button variant="outline" className="border-white/15 bg-transparent text-white hover:bg-white/10" onClick={() => { void navigator.clipboard.writeText(text); }}>
+          <Button variant="outline" className="border-white/15 bg-transparent text-white hover:bg-white/10" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(text);
+            } catch {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.focus();
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+            }
+          }}>
             <Copy className="size-4" /> Copy
           </Button>
           <Button className="bg-emerald-500 text-black hover:bg-emerald-400" onClick={() => window.open(whatsappUrl, '_blank', 'noopener,noreferrer')}>

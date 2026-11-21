@@ -94,6 +94,7 @@ interface Contact {
   type: 'customer' | 'supplier';
   name: string;
   phone: string | null;
+  whatsapp?: string | null;
   email: string | null;
   gstin: string | null;
   state: string | null;
@@ -835,19 +836,57 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
       if (!c) throw new Error('Client not found');
       const bal = contactRow(c);
       const docs = d.docs.filter((x) => x.contact_id === c.id).sort((a, b2) => b2.date.localeCompare(a.date));
-      const favorites = new Map<string, { name: string; qty: number; revenue: number }>();
-      for (const doc of docs) for (const i of doc.items) {
-        const cur = favorites.get(i.product_id) ?? { name: i.product_name, qty: 0, revenue: 0 };
-        cur.qty += i.qty; cur.revenue += i.taxable_value;
-        favorites.set(i.product_id, cur);
+      const favorites = new Map<string, { name: string; qty: number; revenue: number; orders: number }>();
+      const seenPerDoc = new Map<string, Set<string>>();
+      for (const doc of docs) {
+        const seen = seenPerDoc.get(doc.id) ?? new Set<string>();
+        for (const i of doc.items) {
+          const cur = favorites.get(i.product_id) ?? { name: i.product_name, qty: 0, revenue: 0, orders: 0 };
+          cur.qty += i.qty; cur.revenue += i.taxable_value;
+          if (!seen.has(i.product_id)) { cur.orders += 1; seen.add(i.product_id); }
+          favorites.set(i.product_id, cur);
+        }
+        seenPerDoc.set(doc.id, seen);
       }
+      const allProducts = [...favorites.values()].sort((a, b2) => b2.qty - a.qty).map((p) => ({
+        ...p,
+        qty: round2(p.qty), revenue: round2(p.revenue),
+        avgOrderValue: p.orders ? round2(p.revenue / p.orders) : 0,
+      }));
       const last = docs[0]?.date ?? null;
       const days = last ? Math.floor((Date.now() - new Date(`${last}T00:00:00`).getTime()) / 86_400_000) : 999;
       return json({
-        contact: { ...bal, company_name: null, category: 'Retailer', payment_terms: 'Net 30' },
-        history: docs.slice(0, 25).map((x) => ({ id: x.id, invoice_no: x.invoice_number, bill_no: x.invoice_number, date: x.date, total: x.total, status: x.status })),
+        contact: {
+          ...bal,
+          company_name: null,
+          category: 'Retailer',
+          payment_terms: 'Net 30',
+          credit_limit: c.credit_limit,
+          address: c.billing_address,
+          whatsapp: c.whatsapp ?? c.phone,
+        },
+        history: docs.slice(0, 25).map((x) => ({
+          id: x.id,
+          invoice_no: x.invoice_number,
+          bill_no: x.invoice_number,
+          date: x.date,
+          due_date: x.due_date,
+          subtotal: x.taxable_total,
+          taxable_total: x.taxable_total,
+          tax_total: x.tax_total,
+          total: x.total,
+          amount_paid: x.amount_paid,
+          balance: x.balance,
+          status: x.status,
+          itemCount: x.items.length,
+          items: x.items.map((i) => ({
+            product_name: i.product_name, qty: i.qty, rate: i.rate,
+            taxable_value: i.taxable_value, line_total: i.line_total, gst_rate: i.gst_rate,
+          })),
+        })),
         ledger: [],
-        favoriteSkus: [...favorites.values()].sort((a, b2) => b2.qty - a.qty).slice(0, 5),
+        favoriteSkus: allProducts.slice(0, 5),
+        allProducts,
         averageOrderValue: docs.length ? round2(docs.reduce((a, x) => a + x.total, 0) / docs.length) : 0,
         lifetimeValue: bal.balance_value,
         lastOrderDate: last,
