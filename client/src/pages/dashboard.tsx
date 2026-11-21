@@ -131,10 +131,16 @@ export function DashboardPage() {
         <p className="max-w-sm text-sm text-muted-foreground">
           Add your first invoices and purchase bills, and everything below lights up.
         </p>
-        <Button onClick={handleLoadDemo} disabled={seeding} className="mt-3">
-          <Boxes className="size-3.5" />
-          {seeding ? 'Seeding demo data…' : 'Load Demo Data (90 days of realistic data)'}
-        </Button>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <Button onClick={() => navigate('/app/transactions')} variant="outline">
+            <Receipt className="size-3.5" />
+            Add your first invoice
+          </Button>
+          <Button onClick={handleLoadDemo} disabled={seeding}>
+            <Boxes className="size-3.5" />
+            {seeding ? 'Seeding demo data…' : 'Load 90 days of demo data'}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   ) : null;
@@ -176,14 +182,9 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {!loading && emptyState}
-      {loading && !data ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
-          ))}
-        </div>
-      ) : !loading && data ? (
+      {loading && <DashboardSkeleton />}
+      {!loading && !hasData && emptyState}
+      {!loading && data && hasData && (
         <>
           <KpiGrid data={data} trends={data.trends} />
 
@@ -195,7 +196,59 @@ export function DashboardPage() {
 
           <ChartsRow data={data} />
         </>
-      ) : null}
+      )}
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i} className="border-border/70">
+            <CardContent className="space-y-3 p-5">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-32" />
+              <Skeleton className="h-2.5 w-40" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="border-border/70">
+          <CardContent className="flex items-center gap-5 p-5">
+            <Skeleton className="size-32 shrink-0 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-4/5" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-border/70 lg:col-span-2">
+          <CardContent className="space-y-3 p-5">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-[260px] w-full rounded-lg" />
+          </CardContent>
+        </Card>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[0, 1].map((i) => (
+          <Card key={i} className="border-border/70">
+            <CardContent className="space-y-2 p-5">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-64 w-full rounded-lg" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <Card className="border-border/70">
+        <CardContent className="space-y-2 p-5">
+          <Skeleton className="h-4 w-28" />
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full rounded" />)}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -239,7 +292,7 @@ function KpiGrid({ data, trends }: { data: DashboardData; trends: DashboardData[
       trend: null,
       accent: 'text-amber-600 dark:text-amber-400',
       bg: 'bg-warning/10',
-      sub: `Overdue ₹${inr(data.kpis.overdueOutstanding)} of ₹${inr(data.kpis.totalReceivables)} outstanding`,
+      sub: `Overdue ${inr(data.kpis.overdueOutstanding)} of ${inr(data.kpis.totalReceivables)} outstanding`,
     },
   ];
 

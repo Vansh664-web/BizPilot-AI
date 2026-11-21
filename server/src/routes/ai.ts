@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { GoogleGenAI } from '@google/genai';
 import { env, isGeminiConfigured } from '../env';
 import { requireAdminClient } from '../lib/supabaseAdmin';
+import { fiscalYearStart, localISODate } from '../lib/date';
+import { fetchAllRows } from '../lib/paginate';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
@@ -21,14 +23,14 @@ const simulateSchema = z.object({
     units_sold: z.number().gte(0),
     revenue: z.number().gte(0),
     cogs: z.number().gte(0),
-    gross_profit: z.number().gte(0),
+    gross_profit: z.number(),
     net_margin_pct: z.number(),
   }),
   simulated: z.object({
     units_sold: z.number().gte(0),
     revenue: z.number().gte(0),
     cogs: z.number().gte(0),
-    gross_profit: z.number().gte(0),
+    gross_profit: z.number(),
     net_margin_pct: z.number(),
   }),
 }).strict();
@@ -50,31 +52,52 @@ Rules:
 
 async function buildBusinessContext(admin: ReturnType<typeof requireAdminClient>, businessId: string) {
   const today = new Date();
-  const thisMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1))
-    .toISOString()
-    .slice(0, 10);
+  const thisMonth = localISODate(new Date(today.getFullYear(), today.getMonth(), 1));
 
   // Top products by revenue, stock position, low-stock list.
-  const { data: products } = await admin
-    .from('products')
-    .select('id, name, sku, category, current_stock, min_stock_alert, purchase_price, selling_price, avg_cost, is_active')
-    .eq('business_id', businessId)
-    .eq('is_active', true)
-    .limit(200);
-  const productRows = products ?? [];
+  const productRows = await fetchAllRows<{
+    id: string;
+    name: string;
+    current_stock: number;
+    min_stock_alert: number;
+    purchase_price: number;
+    selling_price: number;
+    avg_cost: number;
+  }>(
+    (from, to) =>
+      admin
+        .from('products')
+        .select('id, name, sku, category, current_stock, min_stock_alert, purchase_price, selling_price, avg_cost, is_active')
+        .eq('business_id', businessId)
+        .eq('is_active', true)
+        .order('id', { ascending: true })
+        .range(from, to),
+    'AI_CONTEXT_PRODUCTS_FAILED',
+  );
   const lowStock = productRows
     .filter((p) => Number(p.current_stock ?? 0) <= Number(p.min_stock_alert ?? 0))
     .map((p) => ({ name: p.name, stock: p.current_stock, min: p.min_stock_alert }))
     .slice(0, 15);
 
   // Sales + items for per-product revenue / COGS.
-  const { data: invoiceItems } = await admin
-    .from('invoice_items')
-    .select('product_id, qty, taxable_value, unit_cost, invoice_id, invoices(date, status)')
-    .eq('business_id', businessId)
-    .limit(5000);
+  const invoiceItems = await fetchAllRows<{
+    product_id: string | null;
+    qty: number;
+    taxable_value: number;
+    unit_cost: number;
+    invoices: { date: string; status: string } | Array<{ date: string; status: string }> | null;
+  }>(
+    (from, to) =>
+      admin
+        .from('invoice_items')
+        .select('product_id, qty, taxable_value, unit_cost, invoice_id, invoices(date, status)')
+        .eq('business_id', businessId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    'AI_CONTEXT_ITEMS_FAILED',
+  );
   const perProduct = new Map<string, { units: number; revenue: number; cogs: number }>();
-  for (const it of invoiceItems ?? []) {
+  for (const it of invoiceItems) {
     const inv = Array.isArray(it.invoices) ? it.invoices[0] : it.invoices;
     if (!inv || inv.status === 'draft' || inv.status === 'cancelled' || !it.product_id) continue;
     const entry = perProduct.get(it.product_id) ?? { units: 0, revenue: 0, cogs: 0 };
@@ -96,26 +119,36 @@ async function buildBusinessContext(admin: ReturnType<typeof requireAdminClient>
     }));
 
   // Monthly history: sales, COGS and expenses grouped by month (business memory).
-  const { data: invMonthly } = await admin
-    .from('invoices')
-    .select('date, taxable_total, status')
-    .eq('business_id', businessId)
-    .not('status', 'in', '(draft,cancelled)')
-    .limit(5000);
-  const { data: expMonthly } = await admin
-    .from('expenses')
-    .select('expense_date, amount')
-    .eq('business_id', businessId)
-    .limit(5000);
+  const invMonthly = await fetchAllRows<{ date: string; taxable_total: number }>(
+    (from, to) =>
+      admin
+        .from('invoices')
+        .select('invoice_id, date, taxable_total, status')
+        .eq('business_id', businessId)
+        .not('status', 'in', '(draft,cancelled)')
+        .order('invoice_id', { ascending: true })
+        .range(from, to),
+    'AI_CONTEXT_MONTHLY_SALES_FAILED',
+  );
+  const expMonthly = await fetchAllRows<{ expense_date: string; amount: number }>(
+    (from, to) =>
+      admin
+        .from('expenses')
+        .select('expense_date, amount')
+        .eq('business_id', businessId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    'AI_CONTEXT_MONTHLY_EXPENSES_FAILED',
+  );
   const months = new Map<string, { revenue: number; expenses: number }>();
-  for (const i of invMonthly ?? []) {
+  for (const i of invMonthly) {
     if (!i.date) continue;
     const key = String(i.date).slice(0, 7);
     const m = months.get(key) ?? { revenue: 0, expenses: 0 };
     m.revenue += Number(i.taxable_total ?? 0);
     months.set(key, m);
   }
-  for (const e of expMonthly ?? []) {
+  for (const e of expMonthly) {
     if (!e.expense_date) continue;
     const key = String(e.expense_date).slice(0, 7);
     const m = months.get(key) ?? { revenue: 0, expenses: 0 };
@@ -123,15 +156,24 @@ async function buildBusinessContext(admin: ReturnType<typeof requireAdminClient>
     months.set(key, m);
   }
   // Use invoice line COGS for a true gross profit per month.
-  const { data: allItems } = await admin
-    .from('invoice_items')
-    .select('qty, unit_cost, invoice_id, invoices(date, status)')
-    .eq('business_id', businessId)
-    .limit(5000);
+  const allItems = await fetchAllRows<{
+    qty: number;
+    unit_cost: number;
+    invoices: { date: string; status: string } | Array<{ date: string; status: string }> | null;
+  }>(
+    (from, to) =>
+      admin
+        .from('invoice_items')
+        .select('qty, unit_cost, invoice_id, invoices(date, status)')
+        .eq('business_id', businessId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    'AI_CONTEXT_MONTHLY_COGS_FAILED',
+  );
   const cogsByMonth = new Map<string, number>();
-  for (const it of allItems ?? []) {
+  for (const it of allItems) {
     const inv = Array.isArray(it.invoices) ? it.invoices[0] : it.invoices;
-    if (!inv?.date || inv.status === 'cancelled') continue;
+    if (!inv?.date || inv.status === 'draft' || inv.status === 'cancelled') continue;
     const key = String(inv.date).slice(0, 7);
     cogsByMonth.set(key, (cogsByMonth.get(key) ?? 0) + Number(it.qty ?? 0) * Number(it.unit_cost ?? 0));
   }
@@ -152,13 +194,25 @@ async function buildBusinessContext(admin: ReturnType<typeof requireAdminClient>
     });
 
   // Pending dues per customer (net of purchases is not needed here — dues are receivables).
-  const { data: aging } = await admin
-    .from('v_receivables_aging')
-    .select('party_name, outstanding, days_1_30, days_31_60, days_61_90, days_90_plus')
-    .eq('business_id', businessId)
-    .order('outstanding', { ascending: false })
-    .limit(10);
-  const dues = (aging ?? []).map((r: any) => ({
+  const aging = await fetchAllRows<{
+    party_name: string;
+    outstanding: number;
+    days_1_30: number;
+    days_31_60: number;
+    days_61_90: number;
+    days_90_plus: number;
+  }>(
+    (from, to) =>
+      admin
+        .from('v_receivables_aging')
+        .select('party_name, outstanding, days_1_30, days_31_60, days_61_90, days_90_plus')
+        .eq('business_id', businessId)
+        .order('outstanding', { ascending: false })
+        .order('contact_id', { ascending: true })
+        .range(from, to),
+    'AI_CONTEXT_DUES_FAILED',
+  );
+  const dues = aging.slice(0, 10).map((r: any) => ({
     customer: r.party_name,
     outstanding: Number(r.outstanding ?? 0),
     overdue_days:
@@ -190,7 +244,7 @@ async function buildBusinessContext(admin: ReturnType<typeof requireAdminClient>
     current_month: currentMonth,
     previous_month: prevMonth,
     receivables: {
-      total_outstanding: Math.round(dues.reduce((a, d) => a + d.outstanding, 0) * 100) / 100,
+      total_outstanding: Math.round(aging.reduce((a, r) => a + Number(r.outstanding ?? 0), 0) * 100) / 100,
       top_customers: dues,
     },
   };
@@ -230,6 +284,65 @@ aiRouter.delete('/history', requireAuth, requireBusiness, requireRole('owner', '
       .eq('business_id', getContext(req).businessId);
     if (error) throw new AppError(500, 'AI_HISTORY_CLEAR_FAILED', error.message);
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/ai/baseline — real per-product sales history for the what-if
+ * simulator. Replaces the old client-side guess of "10 units per product".
+ */
+aiRouter.get('/baseline', requireAuth, requireBusiness, async (req, res, next) => {
+  try {
+    const ctx = getContext(req);
+    const admin = requireAdminClient();
+    const rows = await fetchAllRows<{
+      product_id: string;
+      name: string;
+      units_sold: number;
+      revenue: number;
+      cogs: number;
+      gross_profit: number;
+      margin_pct: number;
+    }>(
+      (from, to) =>
+        admin
+          .from('v_product_margins')
+          .select('product_id, name, units_sold, revenue, cogs, gross_profit, margin_pct')
+          .eq('business_id', ctx.businessId)
+          .gt('units_sold', 0)
+          .order('revenue', { ascending: false })
+          .range(from, to),
+      'AI_BASELINE_FAILED',
+    );
+    const totals = rows.reduce(
+      (acc, r) => ({
+        units: acc.units + Number(r.units_sold ?? 0),
+        revenue: acc.revenue + Number(r.revenue ?? 0),
+        cogs: acc.cogs + Number(r.cogs ?? 0),
+      }),
+      { units: 0, revenue: 0, cogs: 0 },
+    );
+    const round = (v: number) => Math.round(v * 100) / 100;
+    res.json({
+      period: 'all-time',
+      products: rows.map((r) => ({
+        id: r.product_id,
+        name: r.name,
+        units_sold: round(Number(r.units_sold ?? 0)),
+        revenue: round(Number(r.revenue ?? 0)),
+        cogs: round(Number(r.cogs ?? 0)),
+        gross_profit: round(Number(r.gross_profit ?? 0)),
+        margin_pct: Number(r.margin_pct ?? 0),
+      })),
+      totals: {
+        units_sold: round(totals.units),
+        revenue: round(totals.revenue),
+        cogs: round(totals.cogs),
+        gross_profit: round(totals.revenue - totals.cogs),
+      },
+    });
   } catch (err) {
     next(err);
   }

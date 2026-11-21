@@ -411,7 +411,10 @@ export function ReportsPage() {
           {loading && !report ? (
             <PreviewSkeleton />
           ) : report ? (
-            <ReportTable report={report} />
+            <ReportTable
+              report={report}
+              onReset={() => { setCategory(''); setRange({ start: fiscalYearStart(), end: today() }); }}
+            />
           ) : (
             !error && (
               <div className="grid min-h-[260px] place-items-center p-6 text-center">
@@ -447,7 +450,7 @@ function KpiTile({ kpi }: { kpi: ReportKpi }) {
   );
 }
 
-function ReportTable({ report }: { report: ReportPayload }) {
+function ReportTable({ report, onReset }: { report: ReportPayload; onReset: () => void }) {
   const totals = useMemo(() => computeReportTotals(report), [report]);
   const visibleRows = report.rows.slice(0, PREVIEW_LIMIT);
   const hiddenCount = report.rows.length - visibleRows.length;
@@ -461,6 +464,10 @@ function ReportTable({ report }: { report: ReportPayload }) {
           <p className="mt-1 text-[12px] text-muted-foreground">
             Try a wider date range or clear the category filter.
           </p>
+          <Button size="sm" variant="outline" className="mt-3" onClick={onReset}>
+            <RefreshCw className="size-3.5" />
+            Reset filters
+          </Button>
         </div>
       </div>
     );

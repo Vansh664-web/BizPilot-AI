@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/layout/page-header';
 import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
@@ -22,12 +23,25 @@ interface ChatMessage {
   created_at: string;
 }
 
-interface Product {
+interface BaselineProduct {
   id: string;
   name: string;
-  selling_price: number;
-  purchase_price: number;
-  avg_cost: number;
+  units_sold: number;
+  revenue: number;
+  cogs: number;
+  gross_profit: number;
+  margin_pct: number;
+}
+
+interface BaselinePayload {
+  period: string;
+  products: BaselineProduct[];
+  totals: {
+    units_sold: number;
+    revenue: number;
+    cogs: number;
+    gross_profit: number;
+  };
 }
 
 interface MonthlyPoint {
@@ -92,12 +106,14 @@ function ChatTab() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void apiFetch<{ data: ChatMessage[] }>('/ai/history')
       .then((r) => setMessages(r.data ?? []))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setHistoryLoading(false));
   }, []);
 
   useEffect(() => {
@@ -156,7 +172,17 @@ function ChatTab() {
           )}
         </CardHeader>
         <CardContent className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-          {messages.length === 0 && !sending && (
+          {historyLoading && (
+            <div className="space-y-4" aria-busy="true">
+              {[0, 1].map((i) => (
+                <div key={i} className="flex items-start gap-2.5">
+                  <Skeleton className="size-7 shrink-0 rounded-full" />
+                  <Skeleton className="h-16 w-3/4 rounded-xl" />
+                </div>
+              ))}
+            </div>
+          )}
+          {!historyLoading && messages.length === 0 && !sending && (
             <div className="m-auto max-w-sm text-center">
               <div className="mx-auto grid size-12 place-items-center rounded-xl border border-border bg-muted/30">
                 <Bot className="size-6 text-muted-foreground" />
@@ -180,12 +206,15 @@ function ChatTab() {
             onSubmit={(e) => { e.preventDefault(); void ask(input); }}
             className="flex gap-2"
           >
-            <Input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about profit, stock, customers…"
-              disabled={sending}
-            />
+            <div className="min-w-0 flex-1">
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask about profit, stock, customers…"
+                disabled={sending}
+                className="w-full"
+              />
+            </div>
             <Button type="submit" disabled={sending || !input.trim()}>Ask</Button>
           </form>
         </div>
@@ -240,7 +269,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
 
 function SimulatorTab() {
   const { activeBusinessId } = useAuth();
-  const [products, setProducts] = useState<Product[]>([]);
+  const [baseline, setBaseline] = useState<BaselinePayload | null>(null);
   const [monthly, setMonthly] = useState<MonthlyPoint[]>([]);
   const [productId, setProductId] = useState('all');
   const [priceChange, setPriceChange] = useState(0);
@@ -252,51 +281,62 @@ function SimulatorTab() {
 
   useEffect(() => {
     if (!activeBusinessId) return;
-    void apiFetch<{ data: Product[] }>('/products?stockStatus=all')
-      .then((r) => setProducts(r.data ?? []))
-      .catch(() => setProducts([]));
+    void apiFetch<BaselinePayload>('/ai/baseline')
+      .then(setBaseline)
+      .catch(() => setBaseline(null));
     void apiFetch<{ monthly: MonthlyPoint[] }>('/dashboard?range=year')
       .then((r) => setMonthly(r.monthly ?? []))
       .catch(() => setMonthly([]));
   }, [activeBusinessId]);
 
-  // Baseline from product catalogue; whole-store = totals across products.
-  const baseline = useMemo(() => {
-    const selected = productId === 'all' ? products : products.filter((p) => p.id === productId);
-    const units = selected.length ? selected.length * 10 : 0; // demo volume proxy
-    const revenue = selected.reduce((a, p) => a + Number(p.selling_price), 0) * 10;
-    const cogs = selected.reduce((a, p) => a + Number(p.avg_cost || p.purchase_price), 0) * 10;
-    return { units, revenue, cogs };
-  }, [products, productId]);
+  // Real sales history from the server — no invented "10 units per product".
+  const selected = useMemo(() => {
+    const products = baseline?.products ?? [];
+    if (productId === 'all') {
+      return {
+        units: Number(baseline?.totals.units_sold ?? 0),
+        revenue: Number(baseline?.totals.revenue ?? 0),
+        cogs: Number(baseline?.totals.cogs ?? 0),
+      };
+    }
+    const p = products.find((item) => item.id === productId);
+    return {
+      units: Number(p?.units_sold ?? 0),
+      revenue: Number(p?.revenue ?? 0),
+      cogs: Number(p?.cogs ?? 0),
+    };
+  }, [baseline, productId]);
 
   const current: SimResult = useMemo(() => {
-    const grossProfit = baseline.revenue - baseline.cogs;
+    const grossProfit = selected.revenue - selected.cogs;
     return {
-      units_sold: baseline.units,
-      revenue: baseline.revenue,
-      cogs: baseline.cogs,
+      units_sold: selected.units,
+      revenue: selected.revenue,
+      cogs: selected.cogs,
       gross_profit: grossProfit,
-      net_margin_pct: baseline.revenue > 0 ? (grossProfit / baseline.revenue) * 100 : 0,
+      net_margin_pct: selected.revenue > 0 ? (grossProfit / selected.revenue) * 100 : 0,
     };
-  }, [baseline]);
+  }, [selected]);
 
   const simulated: SimResult = useMemo(() => {
     const newPriceFactor = 1 + priceChange / 100;
     const newCostFactor = 1 + costChange / 100;
     const newVolumeFactor = 1 + volumeChange / 100;
-    const revenue = baseline.revenue * newPriceFactor * newVolumeFactor;
-    const cogs = baseline.cogs * newCostFactor * newVolumeFactor;
+    const revenue = selected.revenue * newPriceFactor * newVolumeFactor;
+    const cogs = selected.cogs * newCostFactor * newVolumeFactor;
     const grossProfit = revenue - cogs - transport;
     return {
-      units_sold: baseline.units * newVolumeFactor,
+      units_sold: selected.units * newVolumeFactor,
       revenue,
       cogs,
       gross_profit: grossProfit,
       net_margin_pct: revenue > 0 ? (grossProfit / revenue) * 100 : 0,
     };
-  }, [baseline, priceChange, costChange, volumeChange, transport]);
+  }, [selected, priceChange, costChange, volumeChange, transport]);
 
-  const productName = productId === 'all' ? 'Whole store' : (products.find((p) => p.id === productId)?.name ?? 'Product');
+  const productName = productId === 'all'
+    ? 'Whole store'
+    : (baseline?.products.find((p) => p.id === productId)?.name ?? 'Product');
 
   const askAi = async () => {
     setLoadingAi(true);
@@ -332,10 +372,15 @@ function SimulatorTab() {
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Whole store</SelectItem>
-                {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                {(baseline?.products ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
+          {!baseline?.products.length && (
+            <p className="rounded-lg border border-border/70 bg-muted/20 p-2.5 text-[11.5px] text-muted-foreground">
+              The simulator uses your actual sales history. Add an invoice to see a meaningful baseline.
+            </p>
+          )}
           <Slider label="Selling price change" value={priceChange} onChange={setPriceChange} min={-50} max={100} suffix="%" />
           <Slider label="Purchase cost change" value={costChange} onChange={setCostChange} min={-50} max={100} suffix="%" />
           <Slider label="Expected volume change" value={volumeChange} onChange={setVolumeChange} min={-50} max={100} suffix="%" />

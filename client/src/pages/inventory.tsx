@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { History, Loader2, Plus, Search, Upload } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { History, Loader2, Package, Plus, Search, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from '@/components/ui/sonner';
 import { apiFetch } from '@/lib/api';
@@ -293,6 +293,7 @@ export function InventoryPage() {
           if (!file) return;
           try {
             const buf = await file.arrayBuffer();
+            const XLSX = await import('xlsx');
             const wb = XLSX.read(buf, { type: 'array' });
             const sheet = wb.Sheets[wb.SheetNames[0]];
             const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
@@ -317,7 +318,18 @@ export function InventoryPage() {
       />
 
       {/* Overview cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {loading && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <Card key={i} className="space-y-3 p-5">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-2.5 w-36" />
+            </Card>
+          ))}
+        </div>
+      )}
+      <div className={cn('grid gap-4 sm:grid-cols-2 xl:grid-cols-4', loading && 'hidden')}>
         <Card className="p-5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Total Products</p>
           <p className="num mt-2 text-2xl font-semibold tracking-tight">{totals.totalProducts}</p>
@@ -394,17 +406,29 @@ export function InventoryPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                    <Loader2 className="mx-auto size-5 animate-spin" />
-                    <p className="mt-2 text-sm">Loading products…</p>
-                  </TableCell>
-                </TableRow>
+                [0, 1, 2, 3, 4].map((i) => (
+                  <TableRow key={`skeleton-${i}`}>
+                    <TableCell colSpan={7} className="py-2.5">
+                      <Skeleton className="h-7 w-full rounded" />
+                    </TableCell>
+                  </TableRow>
+                ))
               ) : filtered.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                    <p className="text-sm font-medium">No products found</p>
-                    <p className="mt-1 text-xs">Add a product or adjust your filters.</p>
+                    <Package className="mx-auto size-6 text-muted-foreground/50" />
+                    <p className="mt-2 text-sm font-medium">
+                      {products.length === 0 ? 'Your catalogue is empty' : 'No products match these filters'}
+                    </p>
+                    <p className="mt-1 text-xs">
+                      {products.length === 0 ? 'Add your first product to start tracking stock.' : 'Try a different search or clear the filters.'}
+                    </p>
+                    {products.length === 0 && (
+                      <Button size="sm" className="mt-3" onClick={() => { setEditingProduct(null); setProductModalOpen(true); }}>
+                        <Plus className="size-3.5" />
+                        Add product
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (

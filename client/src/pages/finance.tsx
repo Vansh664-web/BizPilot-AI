@@ -6,10 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 
 import { PageHeader } from '@/components/layout/page-header';
 import { apiFetch } from '@/lib/api';
-import { inr } from '@/lib/format';
+import { inr, round2 } from '@/lib/format';
 import { toast } from '@/components/ui/sonner';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -76,7 +77,16 @@ export function FinancePage() {
     <div className="space-y-5">
       <PageHeader eyebrow="Finance" title="Finance & Expenses" description="Operating expenses by category and the full P&L from gross sales to net profit." />
       <LogExpenseForm onSaved={load} />
-      {pl && <ProfitLossCard pl={pl} />}
+      {loading && !pl ? (
+        <Card className="border-border/70">
+          <CardContent className="space-y-2 p-5">
+            <Skeleton className="h-4 w-40" />
+            {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-7 w-full rounded" />)}
+          </CardContent>
+        </Card>
+      ) : (
+        pl && <ProfitLossCard pl={pl} />
+      )}
       <CategoryDonut data={expenses} loading={loading} />
       <ExpenseTable data={expenses} loading={loading} />
     </div>
@@ -87,21 +97,30 @@ function LogExpenseForm({ onSaved }: { onSaved: () => Promise<void> | void }) {
   const [vendor, setVendor] = useState('');
   const [category, setCategory] = useState('transport');
   const [amount, setAmount] = useState('');
-  const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10));
+  const [expenseDate, setExpenseDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const amountValue = round2(amount);
+    if (amountValue <= 0) {
+      setError('Enter an amount greater than zero.');
+      return;
+    }
     setSubmitting(true);
+    setError('');
     try {
       await apiFetch('/expenses', {
         method: 'POST',
         body: JSON.stringify({
           vendor: vendor.trim() || null,
           category,
-          amount: Number(amount),
+          amount: amountValue,
           expense_date: expenseDate,
           description: description.trim() || null,
         }),
@@ -150,7 +169,7 @@ function LogExpenseForm({ onSaved }: { onSaved: () => Promise<void> | void }) {
           </div>
           {error && <p className="col-span-2 text-[12px] text-rose-600 dark:text-rose-400">{error}</p>}
           <div className="col-span-2">
-            <Button type="submit" className="w-full sm:w-auto" disabled={submitting || !amount}>{submitting ? 'Saving…' : 'Log expense'}</Button>
+            <Button type="submit" className="w-full sm:w-auto" disabled={submitting || round2(amount) <= 0}>{submitting ? 'Saving…' : 'Log expense'}</Button>
           </div>
         </form>
       </CardContent>
@@ -198,9 +217,25 @@ function TableSimple({ rows }: { rows: Array<{ label: string; value: number; ton
 function CategoryDonut({ data, loading }: { data: ExpenseRow[]; loading: boolean }) {
   const byCategory = new Map<string, number>();
   for (const e of data) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + Number(e.amount));
-  const chartData = [...byCategory.entries()].map(([category, value]) => ({ category: CATEGORY_LABELS[category] ?? category, value }));
-  if (!loading && chartData.length === 0) {
-    return <Card><CardContent className="flex h-44 items-center justify-center"><BarChart3 className="size-8 text-muted-foreground/40" /></CardContent></Card>;
+  const chartData = [...byCategory.entries()].map(([category, value]) => ({ category: CATEGORY_LABELS[category] ?? category, value: round2(value) }));
+  if (loading) {
+    return (
+      <Card>
+        <CardHeader className="pb-3"><Skeleton className="h-4 w-36" /></CardHeader>
+        <CardContent><Skeleton className="h-[220px] w-full rounded-lg" /></CardContent>
+      </Card>
+    );
+  }
+  if (chartData.length === 0) {
+    return (
+      <Card>
+        <CardHeader className="pb-3"><CardTitle className="text-[15px]">Expense Breakdown</CardTitle></CardHeader>
+        <CardContent className="flex h-44 flex-col items-center justify-center gap-2 text-center">
+          <BarChart3 className="size-8 text-muted-foreground/40" />
+          <p className="text-[12.5px] text-muted-foreground">Log an expense to see where your money goes.</p>
+        </CardContent>
+      </Card>
+    );
   }
   return (
     <Card>
@@ -226,10 +261,29 @@ function ExpenseTable({ data, loading }: { data: ExpenseRow[]; loading: boolean 
         <p className="text-[11.5px] text-muted-foreground">Newest first — {data.length} entries</p>
       </CardHeader>
       <CardContent>
-        {loading && <div className="py-8 text-center text-[12px] text-muted-foreground">Loading…</div>}
-        {!loading && data.length === 0 && <div className="py-8 text-center text-[12px] text-muted-foreground">No expenses yet. Log your first one above.</div>}
+        {loading && (
+          <div className="space-y-2 py-2" aria-busy="true">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full rounded" />)}
+          </div>
+        )}
+        {!loading && data.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+            <BarChart3 className="size-6 text-muted-foreground/50" />
+            <p className="text-sm font-medium text-muted-foreground">No expenses yet</p>
+            <p className="text-[12px] text-muted-foreground">Log your first one in the form above to start the P&L.</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => document.querySelector<HTMLInputElement>('form input')?.focus()}
+            >
+              Log an expense
+            </Button>
+          </div>
+        )}
         {!loading && data.length > 0 && (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-sm">
             <thead><tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
               <th className="py-2">Date</th><th className="py-2 pl-2">Category</th><th className="py-2 pl-2">Vendor</th><th className="text-right py-2 pl-2">Amount</th>
             </tr></thead>
@@ -244,6 +298,7 @@ function ExpenseTable({ data, loading }: { data: ExpenseRow[]; loading: boolean 
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </CardContent>
     </Card>

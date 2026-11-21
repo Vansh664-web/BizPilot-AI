@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { supabase, type Session } from '@/lib/supabase';
 import { apiFetch, setApiAuth } from '@/lib/api';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export interface BusinessSummary {
   id: string;
@@ -113,20 +114,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshWorkspace = useCallback(async (): Promise<BusinessSummary[]> => {
     setLoading(true);
     const supabaseSession = (await supabase?.auth.getSession().catch(() => null))?.data.session ?? null;
+
+    // React state has not flushed yet, so the normal effect that syncs the API
+    // client would still send the OLD token. Set it synchronously before /me.
+    setApiAuth({
+      accessToken: supabaseSession?.access_token ?? null,
+      businessId: readStoredBusinessId(),
+    });
     setSession(supabaseSession);
+
+    let loaded: BusinessSummary[] = [];
     if (supabaseSession) {
       try {
         const workspace = await apiFetch<WorkspaceResponse>('/me');
-        setBusinesses(workspace.businesses);
+        loaded = workspace.businesses ?? [];
       } catch {
-        setBusinesses([]);
+        loaded = [];
       }
-    } else {
-      setBusinesses([]);
     }
+    setBusinesses(loaded);
     setLoading(false);
-    return businesses;
-  }, [businesses]);
+    return loaded;
+  }, []);
 
   // Keep the module-level API client (Authorization + x-business-id) in sync.
   useEffect(() => {
@@ -308,7 +317,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {isLoading ? null : children}
+      {isLoading ? (
+        <div className="grid min-h-dvh place-items-center bg-background px-6">
+          <div className="w-full max-w-sm space-y-4">
+            <Skeleton className="mx-auto size-10 rounded-xl" />
+            <Skeleton className="mx-auto h-4 w-40" />
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-10 w-full rounded-lg" />
+          </div>
+        </div>
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 }

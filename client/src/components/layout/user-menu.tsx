@@ -34,14 +34,14 @@ export function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() => toast.info('Profile', { description: 'Profile editing ships in Phase 3.' })}
+          onSelect={() => toast.info('Signed-in account', { description: email ?? 'No email on this session.' })}
         >
           <User />
           Your profile
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() => toast.info('Help & support', { description: 'Docs and support are coming.' })}
+          onSelect={() => toast.info('Setup guide', { description: 'See README.md for database, keys and deployment steps.' })}
         >
           <CircleHelp />
           Help & support

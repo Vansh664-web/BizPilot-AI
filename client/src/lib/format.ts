@@ -1,6 +1,7 @@
 /**
  * Indian rupee formatting. Every monetary value in the UI goes through these
  * helpers so the app is consistent: ₹1,25,000 — never $125,000.
+ * All helpers are NaN-safe and round to paise before display.
  */
 
 const inrFormatter = new Intl.NumberFormat('en-IN', {
@@ -17,19 +18,32 @@ const inrPreciseFormatter = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
 });
 
+/** Never let a bad input leak `NaN`, `Infinity` or `-₹0` into the UI. */
+export function safeNumber(value: number | string | null | undefined): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** ₹0.01 precision, with the epsilon guard for values like 1.005. */
+export function round2(value: number | string | null | undefined): number {
+  const n = safeNumber(value);
+  const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 /** ₹1,25,000 */
-export function inr(value: number | null | undefined): string {
-  return inrFormatter.format(Number(value ?? 0));
+export function inr(value: number | string | null | undefined): string {
+  return inrFormatter.format(round2(value));
 }
 
 /** ₹1,25,000.50 */
-export function inrPrecise(value: number | null | undefined): string {
-  return inrPreciseFormatter.format(Number(value ?? 0));
+export function inrPrecise(value: number | string | null | undefined): string {
+  return inrPreciseFormatter.format(round2(value));
 }
 
 /** ₹1.25Cr / ₹12.5L / ₹1,250 — for KPI cards and chart axes. */
-export function inrCompact(value: number | null | undefined): string {
-  const amount = Number(value ?? 0);
+export function inrCompact(value: number | string | null | undefined): string {
+  const amount = round2(value);
   const sign = amount < 0 ? '-' : '';
   const abs = Math.abs(amount);
 
@@ -40,16 +54,16 @@ export function inrCompact(value: number | null | undefined): string {
 }
 
 /** 34.2% */
-export function pct(value: number | null | undefined, digits = 1): string {
-  return `${Number(value ?? 0).toFixed(digits)}%`;
+export function pct(value: number | string | null | undefined, digits = 1): string {
+  return `${round2(value).toFixed(digits)}%`;
 }
 
 /** 1,250 (no currency, Indian grouping) */
-export function qty(value: number | null | undefined, digits = 0): string {
+export function qty(value: number | string | null | undefined, digits = 0): string {
   return new Intl.NumberFormat('en-IN', {
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
-  }).format(Number(value ?? 0));
+  }).format(round2(value));
 }
 
 export function formatDate(iso: string | null | undefined): string {

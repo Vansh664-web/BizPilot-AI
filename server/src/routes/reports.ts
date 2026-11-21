@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
+import { dayBoundsIST, fiscalYearStart, localISODate } from '../lib/date';
+import { fetchAllRows } from '../lib/paginate';
 import { requireAuth, requireBusiness, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateQuery } from '../middleware/validate';
@@ -43,20 +45,13 @@ function expenseLabel(category: string): string {
 }
 
 function dateRange(q: z.infer<typeof reportQuerySchema>) {
-  const now = new Date();
-  const fyYear = now.getUTCMonth() + 1 >= 4 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
-  const end = q.end_date ?? now.toISOString().slice(0, 10);
-  const start = q.start_date ?? `${fyYear}-04-01`;
+  const end = q.end_date ?? localISODate();
+  const start = q.start_date ?? fiscalYearStart();
   if (start > end) {
     throw new AppError(400, 'INVALID_DATE_RANGE', 'The start date must be on or before the end date.');
   }
   return { start, end };
 }
-
-type RowsResult = {
-  data: unknown[] | null;
-  error: { message: string } | null;
-};
 
 interface SalesRow {
   invoice_no: string;
@@ -91,29 +86,6 @@ interface AgingRow {
   days_31_60: number | null;
   days_61_90: number | null;
   days_90_plus: number | null;
-}
-
-/**
- * Supabase/PostgREST caps a single response (1,000 rows by default). Reports
- * paginate explicitly so an export never silently loses the tail of a busy
- * register. Queries must be deterministically ordered by the caller.
- */
-async function fetchAllRows<T>(
-  makeQuery: (from: number, to: number) => PromiseLike<RowsResult>,
-  code: string,
-): Promise<T[]> {
-  const pageSize = 1000;
-  const maxPages = 25;
-  const rows: T[] = [];
-  for (let page = 0; page < maxPages; page += 1) {
-    const from = page * pageSize;
-    const { data, error } = await makeQuery(from, from + pageSize - 1);
-    if (error) throw new AppError(500, code, error.message);
-    const chunk = (data ?? []) as T[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) return rows;
-  }
-  return rows;
 }
 
 reportsRouter.get('/', requireAuth, requireBusiness, validateQuery(reportQuerySchema), async (req, res, next) => {
@@ -174,6 +146,7 @@ reportsRouter.get('/', requireAuth, requireBusiness, validateQuery(reportQuerySc
             .from('expenses')
             .select('category, amount, expense_date')
             .eq('business_id', ctx.businessId)
+            .neq('category', 'raw_material')
             .gte('expense_date', start)
             .lte('expense_date', end)
             .order('expense_date', { ascending: true })
@@ -301,14 +274,16 @@ reportsRouter.get('/', requireAuth, requireBusiness, validateQuery(reportQuerySc
         'REPORT_INVENTORY_FAILED',
       );
       const prods = q.category ? products.filter((p) => p.category === q.category) : products;
+      const bounds = dayBoundsIST(start);
+      const endBounds = dayBoundsIST(end);
       const movements = await fetchAllRows<{ product_id: string; qty: number }>(
         (from, to) =>
           admin
             .from('stock_movements')
             .select('product_id, type, qty, unit_cost, created_at')
             .eq('business_id', ctx.businessId)
-            .gte('created_at', `${start}T00:00:00Z`)
-            .lte('created_at', `${end}T23:59:59Z`)
+            .gte('created_at', bounds.start)
+            .lte('created_at', endBounds.end)
             .order('created_at', { ascending: true })
             .order('id', { ascending: true })
             .range(from, to),
@@ -323,7 +298,7 @@ reportsRouter.get('/', requireAuth, requireBusiness, validateQuery(reportQuerySc
         cur.net += qty;
         movementByProduct.set(m.product_id, cur);
       }
-      const TODAY = new Date().toISOString().slice(0, 10);
+      const TODAY = localISODate();
       rows = prods.map((p) => {
         const stock = Number(p.current_stock ?? 0);
         const cost = Number(p.avg_cost ?? p.purchase_price ?? 0);

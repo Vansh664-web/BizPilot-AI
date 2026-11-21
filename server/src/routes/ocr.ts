@@ -3,76 +3,145 @@ import { z } from 'zod';
 import { GoogleGenAI } from '@google/genai';
 import { env } from '../env';
 import { requireAdminClient } from '../lib/supabaseAdmin';
+import { localISODate } from '../lib/date';
+import { fetchAllRows } from '../lib/paginate';
+import { computeLine, round4 } from '../lib/money';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
 
 const ocrSaveSchema = z.object({
-  lines: z.array(
-    z.object({
-      product_name: z.string().trim().min(1),
-      quantity: z.number().gt(0),
-      unit: z.enum(['pcs', 'kg', 'meters', 'rolls', 'boxes', 'units']),
-      unit_price: z.number().gte(0),
-      gst_rate: z.number().gte(0).lte(28),
-    }),
-  ).min(1),
-  contact_id: z.string().uuid().nullable().optional(),
-  transport_cost: z.number().gte(0).default(0),
+  lines: z
+    .array(
+      z.object({
+        product_id: z.string().uuid().optional().nullable(),
+        product_name: z.string().trim().min(1),
+        quantity: z.number().gt(0).max(1_000_000),
+        unit: z.string().trim().min(1).max(20).default('pcs'),
+        unit_price: z.number().gte(0).max(1_000_000),
+        gst_rate: z.number().gte(0).lte(28),
+      }),
+    )
+    .min(1)
+    .max(100),
+  contact_id: z.string().uuid({ message: 'Select the supplier before saving.' }),
+  bill_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  transport_cost: z.number().gte(0).max(1_000_000).default(0),
   notes: z.string().trim().max(500).nullable().optional(),
 });
 
 export const ocrRouter = Router();
 
-/** POST /api/ocr/save — persist the user-verified OCR extraction as a purchase. */
+/** POST /api/ocr/save — persist the user-verified extraction as a purchase. */
 ocrRouter.post('/save', requireAuth, requireBusiness, requireRole('owner', 'admin', 'accountant'), validateBody(ocrSaveSchema), async (req, res, next) => {
   try {
     const ctx = getContext(req);
     const admin = requireAdminClient();
     const body = req.body as z.infer<typeof ocrSaveSchema>;
 
-    const { data: products } = await admin
-      .from('products')
-      .select('id, name')
+    const { data: contact, error: contactErr } = await admin
+      .from('contacts')
+      .select('id, type')
+      .eq('id', body.contact_id)
       .eq('business_id', ctx.businessId)
-      .eq('is_active', true)
-      .limit(500);
-    const names = new Map((products ?? []).map((p) => [String(p.name).trim().toLowerCase(), p.id]));
-    const matched = body.lines
-      .map((l) => ({ ...l, product_id: names.get(String(l.product_name).trim().toLowerCase()) }))
-      .filter((l) => l.product_id);
-
-    if (!matched.length) {
-      throw new AppError(400, 'OCR_NO_CATALOGUE_MATCH', 'None of the extracted items matched your catalogue.');
+      .maybeSingle();
+    if (contactErr || !contact || contact.type !== 'supplier') {
+      throw new AppError(404, 'SUPPLIER_NOT_FOUND', 'Select a supplier from this business.');
     }
+
+    // Resolve product ids server-side: a matched id must belong to this business,
+    // otherwise fall back to an exact catalogue-name match.
+    const products = await fetchAllRows<{ id: string; name: string; avg_cost: number }>(
+      (from, to) =>
+        admin
+          .from('products')
+          .select('id, name, avg_cost')
+          .eq('business_id', ctx.businessId)
+          .eq('is_active', true)
+          .order('id', { ascending: true })
+          .range(from, to),
+      'OCR_PRODUCTS_FAILED',
+    );
+    const byId = new Map(products.map((p) => [String(p.id), p]));
+    const byName = new Map(
+      products.map((p) => [String(p.name).trim().toLowerCase(), String(p.id)]),
+    );
+    const resolved = body.lines.map((line) => {
+      const id =
+        (line.product_id && byId.has(line.product_id) ? line.product_id : null) ??
+        byName.get(line.product_name.trim().toLowerCase()) ??
+        null;
+      return { line, id };
+    });
+    if (resolved.some((r) => !r.id)) {
+      throw new AppError(
+        422,
+        'OCR_PRODUCT_UNMATCHED',
+        'Every extracted line must be matched to a product in your catalogue.',
+      );
+    }
+
+    const { data: billNo, error: noErr } = await admin.rpc('fn_next_doc_no', {
+      p_business_id: ctx.businessId,
+      p_kind: 'PUR',
+    });
+    if (noErr || !billNo) throw new AppError(500, 'DOC_NO_FAILED', 'Could not allocate a bill number.');
+
+    const computedLines = resolved.map(({ line, id }) => {
+      const product = byId.get(id as string);
+      const computed = computeLine(
+        {
+          qty: line.quantity,
+          rate: line.unit_price,
+          gstRate: line.gst_rate,
+          unitCost: Number(product?.avg_cost ?? line.unit_price),
+        },
+        false,
+      );
+      return { line, id: id as string, computed };
+    });
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const total = r2(computedLines.reduce((a, l) => a + l.computed.lineTotal, 0) + body.transport_cost);
 
     const { data: pur, error } = await admin
       .from('purchases')
       .insert({
         business_id: ctx.businessId,
-        contact_id: body.contact_id ?? null,
+        bill_no: billNo,
+        contact_id: body.contact_id,
+        date: body.bill_date ?? localISODate(),
+        status: 'sent',
         freight_inward: body.transport_cost,
         notes: body.notes ?? null,
+        total,
       })
       .select('id')
       .maybeSingle();
     if (error || !pur?.id) throw new AppError(500, 'OCR_SAVE_FAILED', error?.message ?? 'Failed to save purchase.');
 
-    await admin.from('purchase_items').insert(
-      matched.map((m) => ({
+    const { error: itemErr } = await admin.from('purchase_items').insert(
+      computedLines.map(({ line, id, computed }) => ({
         business_id: ctx.businessId,
         purchase_id: pur.id,
-        product_id: m.product_id,
-        description: m.product_name,
-        qty: m.quantity,
-        unit: m.unit,
-        rate: m.unit_price,
-        gst_rate: m.gst_rate,
-        line_total: Math.round(m.unit_price * m.quantity * 100) / 100,
-        landed_unit_cost: m.unit_price,
+        product_id: id,
+        description: line.product_name,
+        qty: line.quantity,
+        unit: line.unit,
+        rate: line.unit_price,
+        gst_rate: line.gst_rate,
+        discount_amount: computed.discountAmount,
+        taxable_value: computed.taxableValue,
+        cgst_amount: computed.cgst,
+        sgst_amount: computed.sgst,
+        igst_amount: computed.igst,
+        tax_amount: computed.tax,
+        line_total: computed.lineTotal,
+        landed_unit_cost: round4(computed.taxableValue / line.quantity),
       })),
     );
-    res.status(201).json({ id: pur.id, count: matched.length });
+    if (itemErr) throw new AppError(500, 'OCR_ITEMS_FAILED', itemErr.message);
+
+    res.status(201).json({ id: pur.id, bill_no: billNo, count: resolved.length });
   } catch (err) {
     next(err);
   }
@@ -86,7 +155,7 @@ const ocrParseSchema = z.object({
 }).strict();
 
 /** POST /api/ocr/parse — extract structured data from a supplier-bill image. */
-ocrRouter.post('/parse', requireAuth, validateBody(ocrParseSchema), async (req, res, next) => {
+ocrRouter.post('/parse', requireAuth, requireBusiness, validateBody(ocrParseSchema), async (req, res, next) => {
   try {
     if (!env.GEMINI_API_KEY) {
       throw new AppError(503, 'GEMINI_NOT_CONFIGURED', 'Gemini is not configured. Add GEMINI_API_KEY to server/.env.');
@@ -155,8 +224,15 @@ Rules: numbers without commas or currency symbols, decimal point only. unit must
     }
     const rawLines = Array.isArray(parsed.lines) ? parsed.lines : [];
     const lines = rawLines.filter(
-      (l: unknown): l is { product_name: string; quantity: number; unit: 'pcs'|'kg'|'meters'|'rolls'|'boxes'|'units'; unit_price: number; gst_rate: number } =>
-        Boolean(l) && typeof (l as { product_name?: string })?.product_name === 'string' &&
+      (l: unknown): l is {
+        product_name: string;
+        quantity: number;
+        unit: 'pcs' | 'kg' | 'meters' | 'rolls' | 'boxes' | 'units';
+        unit_price: number;
+        gst_rate: number;
+      } =>
+        Boolean(l) &&
+        typeof (l as { product_name?: string })?.product_name === 'string' &&
         String((l as { product_name?: string }).product_name).trim().length > 0 &&
         typeof (l as { quantity?: number })?.quantity === 'number',
     );
@@ -165,7 +241,7 @@ Rules: numbers without commas or currency symbols, decimal point only. unit must
     }
     res.json({
       supplier_name: typeof parsed.supplier_name === 'string' ? parsed.supplier_name : null,
-      date: typeof parsed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date) ? parsed.date : new Date().toISOString().slice(0, 10),
+      date: typeof parsed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date) ? parsed.date : localISODate(),
       lines,
       total_amount: Number(parsed.total_amount ?? 0) || 0,
       notes: typeof parsed.notes === 'string' ? parsed.notes : null,

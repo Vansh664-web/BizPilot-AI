@@ -2,8 +2,8 @@ export const APP = {
   name: 'BizPilot AI',
   shortName: 'BizPilot',
   tagline: 'Your Business. Your Data. Your AI Growth Partner.',
-  version: '0.1.0',
-  phase: 'Phase 1 · Foundation',
+  version: '1.0.0',
+  phase: 'Phase 10 · Production Ready',
 } as const;
 
 /**

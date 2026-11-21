@@ -1183,16 +1183,40 @@ select
   p.credit_limit,
   coalesce(inv.outstanding, 0) as receivable,
   coalesce(pur.outstanding, 0) as payable,
-  coalesce(inv.outstanding, 0) - coalesce(pur.outstanding, 0) as net_balance
+  coalesce(inv.outstanding, 0) - coalesce(pur.outstanding, 0) as net_balance,
+  -- New columns are appended so CREATE OR REPLACE stays backward compatible
+  -- with an existing deployment of this view.
+  p.email,
+  p.gstin,
+  coalesce(inv.billed, 0) as sales_total,
+  coalesce(inv.paid, 0) as sales_paid,
+  coalesce(pur.billed, 0) as purchase_total,
+  coalesce(pur.paid, 0) as purchase_paid,
+  coalesce(inv.oldest_days, 0) as oldest_receivable_days,
+  coalesce(pur.oldest_days, 0) as oldest_payable_days
 from public.contacts p
 left join (
-  select contact_id, sum(balance) as outstanding
+  select
+    contact_id,
+    sum(balance) as outstanding,
+    sum(total) as billed,
+    sum(amount_paid) as paid,
+    max(case
+      when balance > 0 and due_date is not null and due_date < current_date
+      then current_date - due_date else 0 end) as oldest_days
   from public.invoices
   where status not in ('draft', 'cancelled')
   group by contact_id
 ) inv on inv.contact_id = p.id
 left join (
-  select contact_id, sum(balance) as outstanding
+  select
+    contact_id,
+    sum(balance) as outstanding,
+    sum(total) as billed,
+    sum(amount_paid) as paid,
+    max(case
+      when balance > 0 and due_date is not null and due_date < current_date
+      then current_date - due_date else 0 end) as oldest_days
   from public.purchases
   where status not in ('draft', 'cancelled')
   group by contact_id
@@ -1211,7 +1235,10 @@ select
   sum(case when current_date - i.due_date between 1 and 30 then i.balance else 0 end) as days_1_30,
   sum(case when current_date - i.due_date between 31 and 60 then i.balance else 0 end) as days_31_60,
   sum(case when current_date - i.due_date between 61 and 90 then i.balance else 0 end) as days_61_90,
-  sum(case when current_date - i.due_date > 90 then i.balance else 0 end) as days_90_plus
+  sum(case when current_date - i.due_date > 90 then i.balance else 0 end) as days_90_plus,
+  max(case
+    when i.balance > 0 and i.due_date is not null and i.due_date < current_date
+    then current_date - i.due_date else 0 end) as oldest_days
 from public.invoices i
 join public.contacts p on p.id = i.contact_id
 where i.status not in ('draft', 'cancelled')
@@ -1231,7 +1258,10 @@ select
   sum(case when current_date - pu.due_date between 1 and 30 then pu.balance else 0 end) as days_1_30,
   sum(case when current_date - pu.due_date between 31 and 60 then pu.balance else 0 end) as days_31_60,
   sum(case when current_date - pu.due_date between 61 and 90 then pu.balance else 0 end) as days_61_90,
-  sum(case when current_date - pu.due_date > 90 then pu.balance else 0 end) as days_90_plus
+  sum(case when current_date - pu.due_date > 90 then pu.balance else 0 end) as days_90_plus,
+  max(case
+    when pu.balance > 0 and pu.due_date is not null and pu.due_date < current_date
+    then current_date - pu.due_date else 0 end) as oldest_days
 from public.purchases pu
 join public.contacts c on c.id = pu.contact_id
 where pu.status not in ('draft', 'cancelled')

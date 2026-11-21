@@ -1,15 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
+import { localISODate } from '../lib/date';
+import { fetchAllRows } from '../lib/paginate';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
 
 const expenseCreateSchema = z.object({
   category: z.enum(['transport', 'freight', 'electricity', 'salary', 'rent', 'packaging', 'utilities', 'misc', 'maintenance', 'marketing', 'raw_material', 'other']),
-  amount: z.number().gt(0).max(1_000_000),
+  amount: z.number().gt(0).max(10_000_000),
   vendor: z.string().trim().max(160).nullable().optional(),
-  expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(() => new Date().toISOString().slice(0, 10)),
+  expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(localISODate),
   description: z.string().trim().max(500).nullable().optional(),
   payment_mode: z.enum(['cash', 'upi', 'bank', 'cheque', 'card', 'credit']).default('cash'),
 });
@@ -46,70 +48,91 @@ expensesRouter.get('/', requireAuth, requireBusiness, async (req, res, next) => 
   try {
     const ctx = getContext(req);
     const admin = requireAdminClient();
-    const { data, error } = await admin
-      .from('expenses')
-      .select('id, category, amount, vendor, expense_date, payment_mode, notes, created_at')
-      .eq('business_id', ctx.businessId)
-      .order('created_at', { ascending: false })
-      .limit(500);
-    if (error) throw new AppError(500, 'EXPENSES_LIST_FAILED', error.message);
-    res.json({ data: data ?? [] });
+    const data = await fetchAllRows<Record<string, unknown>>(
+      (from, to) =>
+        admin
+          .from('expenses')
+          .select('id, category, amount, vendor, expense_date, payment_mode, notes, created_at')
+          .eq('business_id', ctx.businessId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to),
+      'EXPENSES_LIST_FAILED',
+    );
+    res.json({ data });
   } catch (err) {
     next(err);
   }
 });
 
 /**
- * GET /api/finance — P&L summary for the business:
+ * GET /api/finance — P&L for the whole business:
  * Gross Sales → COGS → Gross Profit → Operating Expenses → Net Profit.
+ *
+ * Sales and COGS come from v_invoice_profit so draft/cancelled invoices can
+ * never inflate profit. Raw material purchases are inventory, not an expense,
+ * so that category is excluded from operating costs (COGS captures it at sale).
  */
 expensesRouter.get('/finance', requireAuth, requireBusiness, async (req, res, next) => {
   try {
     const ctx = getContext(req);
     const admin = requireAdminClient();
 
-    // Sales: exclude draft/cancelled documents.
-    const { data: inv } = await admin
-      .from('invoices')
-      .select('subtotal, amount_paid, status')
-      .eq('business_id', ctx.businessId)
-      .not('status', 'in', '(draft,cancelled)');
-    const sales = (inv ?? []).reduce((a, r) => a + Number(r.subtotal ?? 0), 0);
+    const invoices = await fetchAllRows<{ net_sales: number; cogs: number }>(
+      (from, to) =>
+        admin
+          .from('v_invoice_profit')
+          .select('invoice_id, net_sales, cogs')
+          .eq('business_id', ctx.businessId)
+          .not('status', 'in', '(draft,cancelled)')
+          .order('invoice_id', { ascending: true })
+          .range(from, to),
+      'FINANCE_SALES_FAILED',
+    );
+    const sales = invoices.reduce((a, r) => a + Number(r.net_sales ?? 0), 0);
+    const cogs = invoices.reduce((a, r) => a + Number(r.cogs ?? 0), 0);
 
-    // COGS from invoice line items (moving-average snapshot at sale time).
-    const { data: invItems } = await admin
-      .from('invoice_items')
-      .select('qty, unit_cost')
-      .eq('business_id', ctx.businessId);
-    const cogs = (invItems ?? []).reduce((a, r) => a + Number(r.qty ?? 0) * Number(r.unit_cost ?? 0), 0);
+    const expenses = await fetchAllRows<{ category: string; amount: number }>(
+      (from, to) =>
+        admin
+          .from('expenses')
+          .select('category, amount')
+          .eq('business_id', ctx.businessId)
+          .neq('category', 'raw_material')
+          .order('id', { ascending: true })
+          .range(from, to),
+      'FINANCE_EXPENSES_FAILED',
+    );
+    const operating = expenses.reduce((a, r) => a + Number(r.amount ?? 0), 0);
 
-    // Operating expenses: everything except raw-material cost (COGS already counts
-    // raw material that left the business via sales; purchases raise stock).
-    const { data: exp } = await admin
-      .from('expenses')
-      .select('category, amount')
-      .eq('business_id', ctx.businessId)
-      .neq('category', 'raw_material');
-    const operating = (exp ?? []).reduce((a, r) => a + Number(r.amount ?? 0), 0);
+    const purchases = await fetchAllRows<{ freight_inward: number }>(
+      (from, to) =>
+        admin
+          .from('purchases')
+          .select('freight_inward')
+          .eq('business_id', ctx.businessId)
+          .not('status', 'in', '(draft,cancelled)')
+          .order('id', { ascending: true })
+          .range(from, to),
+      'FINANCE_FREIGHT_FAILED',
+    );
+    const freightIn = purchases.reduce((a, r) => a + Number(r.freight_inward ?? 0), 0);
 
-    // Purchase-side freight (freight inward is part of purchase costs, kept separate here).
-    const { data: pur } = await admin
-      .from('purchases')
-      .select('freight_inward')
-      .eq('business_id', ctx.businessId);
-    const freightIn = (pur ?? []).reduce((a, r) => a + Number(r.freight_inward ?? 0), 0);
-
-    const grossProfit = Math.round(sales - cogs);
-    const netProfit = Math.round(grossProfit - operating);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const netSales = r2(sales);
+    const cogsRounded = r2(cogs);
+    const grossProfit = r2(netSales - cogsRounded);
+    const operatingExpenses = r2(operating);
+    const netProfit = r2(grossProfit - operatingExpenses);
 
     res.json({
-      grossSales: sales,
-      cogs: cogs,
+      grossSales: netSales,
+      cogs: cogsRounded,
       grossProfit,
-      operatingExpenses: operating,
-      freightIn,
+      operatingExpenses,
+      freightIn: r2(freightIn),
       netProfit,
-      marginPct: sales > 0 ? Math.round((netProfit / sales) * 1000) / 10 : 0,
+      marginPct: netSales > 0 ? r2((netProfit / netSales) * 100) : 0,
     });
   } catch (err) {
     next(err);

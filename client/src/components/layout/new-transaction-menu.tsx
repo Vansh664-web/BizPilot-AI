@@ -1,64 +1,64 @@
+import { useNavigate } from 'react-router-dom';
 import { ChevronDown, IndianRupee, Package, Plus, ReceiptText, ShoppingCart, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { toast } from '@/components/ui/sonner';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { LucideIcon } from 'lucide-react';
 
-interface TransactionAction {
+interface QuickAction {
   label: string;
   description: string;
-  phase: string;
+  href: string;
   icon: LucideIcon;
   shortcut: string;
 }
 
-const ACTIONS: TransactionAction[] = [
+const ACTIONS: QuickAction[] = [
   {
     label: 'Sale invoice',
     description: 'Bill a customer with GST and stock deduction.',
-    phase: 'Phase 4',
+    href: '/app/transactions',
     icon: ReceiptText,
     shortcut: 'S',
   },
   {
     label: 'Purchase bill',
-    description: 'Record a supplier bill and update landed cost.',
-    phase: 'Phase 4',
+    description: 'Record a supplier bill and update stock.',
+    href: '/app/transactions',
     icon: ShoppingCart,
     shortcut: 'P',
   },
   {
     label: 'Add product',
     description: 'Create a stock item with HSN, unit and margins.',
-    phase: 'Phase 3',
+    href: '/app/inventory',
     icon: Package,
     shortcut: 'I',
   },
   {
     label: 'Record payment',
-    description: 'Receipt from a customer or payment to a supplier.',
-    phase: 'Phase 5',
+    description: 'Settle customer dues or pay a supplier.',
+    href: '/app/crm',
     icon: IndianRupee,
     shortcut: 'R',
   },
   {
     label: 'Add expense',
     description: 'Rent, salary, freight or any overhead.',
-    phase: 'Phase 5',
+    href: '/app/finance',
     icon: Wallet,
     shortcut: 'E',
   },
 ];
 
 export function NewTransactionMenu() {
+  const navigate = useNavigate();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -76,11 +76,7 @@ export function NewTransactionMenu() {
           <DropdownMenuItem
             key={action.label}
             className="items-start gap-2.5 py-2"
-            onSelect={() =>
-              toast.info(action.label, {
-                description: `${action.description} Available in ${action.phase}.`,
-              })
-            }
+            onSelect={() => navigate(action.href)}
           >
             <action.icon className="mt-0.5" />
             <span className="min-w-0 flex-1">
@@ -89,12 +85,12 @@ export function NewTransactionMenu() {
                 {action.description}
               </span>
             </span>
-            <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut>
+            <span className="ml-2 text-[10px] text-muted-foreground">{action.shortcut}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
         <p className="px-2 py-1.5 text-[10.5px] text-muted-foreground">
-          Shortcuts activate once the modules ship.
+          Each action opens the right module.
         </p>
       </DropdownMenuContent>
     </DropdownMenu>

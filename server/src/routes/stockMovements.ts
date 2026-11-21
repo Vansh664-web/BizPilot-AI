@@ -10,7 +10,10 @@ const router = Router();
 const adjustmentSchema = z.object({
   product_id: z.string().uuid(),
   // signed qty: positive increases stock, negative decreases
-  qty: z.coerce.number().refine((v) => v !== 0, { message: 'Quantity cannot be zero.' }),
+  qty: z.coerce
+    .number()
+    .refine((v) => v !== 0, { message: 'Quantity cannot be zero.' })
+    .refine((v) => Math.abs(v) <= 1_000_000, { message: 'Quantity is unrealistically large.' }),
   reason: z.string().trim().min(1).max(300),
   // optional note; if omitted use reason
   note: z.string().trim().max(500).optional().nullable(),
@@ -32,13 +35,16 @@ router.post(
       // verify product belongs to business
       const { data: product, error: pErr } = await admin
         .from('products')
-        .select('id, avg_cost')
+        .select('id, avg_cost, current_stock')
         .eq('id', body.product_id)
         .eq('business_id', ctx.businessId)
         .maybeSingle();
 
       if (pErr) throw new AppError(500, 'PRODUCT_LOOKUP_FAILED', 'Could not verify product.');
       if (!product) throw new AppError(404, 'NOT_FOUND', 'Product not found.');
+      if (Number(product.current_stock ?? 0) + body.qty < -0.001) {
+        throw new AppError(422, 'INSUFFICIENT_STOCK', 'That reduction would take stock below zero.');
+      }
 
       const noteText = body.note?.trim() || body.reason.trim();
 

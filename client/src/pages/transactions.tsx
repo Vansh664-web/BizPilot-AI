@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from '@/components/ui/sonner';
 import { useAuth } from '@/hooks/use-auth';
@@ -217,7 +218,14 @@ export function TransactionsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.map((t) => (
+              {loading && [0, 1, 2, 3, 4].map((i) => (
+                <TableRow key={`skeleton-${i}`}>
+                  <TableCell colSpan={7} className="py-2.5">
+                    <Skeleton className="h-6 w-full rounded" />
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!loading && data.map((t) => (
                 <TableRow key={t.id} className="hover:bg-muted/40">
                   <TableCell className="font-mono text-[11px] text-muted-foreground">{t.id.slice(-4)}</TableCell>
                   <TableCell>
@@ -252,14 +260,18 @@ export function TransactionsPage() {
             </TableBody>
           </Table>
           {!loading && data.length === 0 && (
-            <div className="grid h-40 place-items-center text-center">
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
               <div className="grid size-10 place-items-center rounded-xl border border-border bg-muted/30">
                 <Package className="size-5 text-muted-foreground/50" />
               </div>
-              <p className="mt-3 text-sm font-medium text-muted-foreground">No transactions yet</p>
-              <p className="mt-1 text-[12px] text-muted-foreground/70">
-                Create your first sale invoice or purchase bill.
+              <p className="mt-2 text-sm font-medium text-muted-foreground">No {tab === 'purchase' ? 'purchase bills' : 'transactions'} yet</p>
+              <p className="text-[12px] text-muted-foreground/70">
+                Create a sale invoice or a supplier bill — GST and stock are handled for you.
               </p>
+              <Button size="sm" className="mt-3" onClick={() => setSheetOpen(true)}>
+                <Plus className="size-3.5" />
+                New transaction
+              </Button>
             </div>
           )}
         </CardContent>
@@ -369,8 +381,8 @@ function SheetBuilder({
       }
     }
     void w;
-    return { selling, cogs, gross: round2(selling - cogs) };
-  }, [lines, products, type]);
+    return { selling, cogs, gross: round2(selling - cogs - (Number(transport) || 0)) };
+  }, [lines, products, type, transport]);
 
   const stockWarnings = useMemo(() => {
     if (type !== 'sale') return [];
@@ -482,7 +494,7 @@ function SheetBuilder({
                   ))}
                 {contacts.filter((c) => (type === 'sale' ? c.type === 'customer' : c.type === 'supplier')).length === 0 && (
                   <SelectItem value="none" disabled>
-                    No contacts — add some to Settings
+                    No contacts — add customers/suppliers in CRM first
                   </SelectItem>
                 )}
               </SelectContent>
@@ -512,7 +524,7 @@ function SheetBuilder({
                               <SelectItem key={p.id} value={p.id}>
                                 <span className="truncate">{p.name}</span>
                                 <span className="ml-2 text-[10px] text-muted-foreground">
-                                  {p.unit} · ₹{inr(p.selling_price)} sale · ₹{inr(p.purchase_price)} buy
+                                  {p.unit} · {inr(p.selling_price)} sale · {inr(p.purchase_price)} buy
                                 </span>
                               </SelectItem>
                             ))}
@@ -604,7 +616,7 @@ function SheetBuilder({
                     </div>
                     {product && (
                       <div className="text-[10px] text-muted-foreground pt-3">
-                        Unit cost: ₹{inr(product.avg_cost)} · on hand: {qty(product.current_stock)}
+                        Unit cost: {inr(product.avg_cost)} · on hand: {qty(product.current_stock)}
                       </div>
                     )}
                   </div>
@@ -634,7 +646,7 @@ function SheetBuilder({
             <div className="flex items-baseline justify-between gap-3">
               <p className="num text-lg font-semibold text-success">{inr(gross)}</p>
               <p className="text-[11.5px] text-muted-foreground">
-                Selling ₹{inr(selling)} − COGS ₹{inr(cogs)} − Transport ₹{inr(Number(transport) || 0)}
+                Selling {inr(selling)} − COGS {inr(cogs)} − Transport {inr(transport)}
               </p>
             </div>
           </div>

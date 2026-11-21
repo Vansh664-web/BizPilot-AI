@@ -3,61 +3,147 @@
 > **Your Business. Your Data. Your AI Growth Partner.**
 
 A multi-tenant business management and AI analytics platform for Indian wholesalers,
-distributors, small manufacturers, and shop owners — sales, purchases, inventory, payments,
-expenses, GST, profitability, and Gemini-powered insights.
+distributors, small manufacturers and shop owners — sales, purchases, inventory, payments,
+expenses, GST, profitability, Excel/PDF reports and Gemini-powered insights.
 
-**Stack:** React 19 + Vite + Tailwind v4 + shadcn/ui + Recharts · Express 5 + TypeScript ·
+**Stack:** React 19 + Vite 8 + Tailwind v4 + shadcn/ui + Recharts · Express 5 + TypeScript ·
 Supabase (Postgres + Auth + Storage) · Google Gemini (server-only) · Tesseract.js · jsPDF · SheetJS.
 
 ---
 
-## Quick start
+## 1. Local setup
+
+Requirements: **Node 20+**, npm 10+, a Supabase project (Postgres + Auth) and a Gemini API key.
 
 ```bash
 cd "/home/vansh/BizPilot AI"
 npm install
-cp client/.env.example client/.env   # VITE_* browser keys
-cp server/.env.example server/.env   # Supabase + Gemini secrets
-npm run dev                          # API :3001, web :5173
+
+cp client/.env.example client/.env
+cp server/.env.example server/.env
+# Fill in the values described below.
+
+npm run dev            # API on :3001, web on :5173
 ```
 
-Open http://localhost:5173. The app shell runs without keys; the dashboard's setup panel
-reports which integrations are still missing.
+Open **http://localhost:5173**. The landing page's *Workspace setup* card shows whether the
+API, Supabase and Gemini are connected. Sign-up/sign-in only appear once the browser keys exist.
 
-## Environment
+### Environment variables
 
-Two files, one boundary:
+Two files, one security boundary:
 
 | Variable | File | Exposure | Purpose |
 |---|---|---|---|
 | `VITE_SUPABASE_URL` | `client/.env` | browser | Auth client |
-| `VITE_SUPABASE_ANON_KEY` | `client/.env` | browser | Auth client (public by design) |
-| `VITE_API_URL` | `client/.env` | browser | API base; empty uses the dev proxy |
-| `SUPABASE_URL` | `server/.env` | server | Supabase project URL |
-| `SUPABASE_ANON_KEY` | `server/.env` | server | Access-token verification |
-| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | **server only** | Admin queries; bypasses RLS |
-| `GEMINI_API_KEY` | `server/.env` | **server only** | AI features |
-| `DATABASE_URL` | `server/.env` | server / CLI | Apply migrations with `psql` |
+| `VITE_SUPABASE_ANON_KEY` | `client/.env` | browser | Auth session (public by design) |
+| `VITE_API_URL` | `client/.env` | browser | API origin; leave empty locally to use the Vite proxy |
+| `SUPABASE_URL` | `server/.env` | **server only** | Supabase project URL |
+| `SUPABASE_ANON_KEY` | `server/.env` | **server only** | Verifies browser access tokens |
+| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | **server only** | Admin reads; still scoped to `business_id` |
+| `GEMINI_API_KEY` | `server/.env` | **server only** | AI chat, what-if and OCR parsing |
+| `DATABASE_URL` | `server/.env` | CLI only | Applying SQL migrations with `psql` |
+| `CLIENT_ORIGIN` | `server/.env` | server | CORS allow-list for the deployed web origin |
 
-Only `VITE_*` variables reach the browser bundle. Never add a `VITE_` prefix to a secret.
+`VITE_*` is the *only* prefix Vite exposes to the browser. A service-role or Gemini key must
+never carry that prefix. In production the server refuses to start without the four required
+server secrets.
 
-## Database
+---
 
-`supabase/schema.sql` is the source of truth: 16 tables, RLS policies, views, triggers, storage buckets.
-It is idempotent — run it twice and it's safe. Apply it once to a fresh Supabase project:
+## 2. Database migration
+
+`supabase/schema.sql` is the source of truth: 16 tables, RLS policies, views, triggers,
+document numbering and storage buckets. It is idempotent.
+
+**Fresh project — paste into the Supabase SQL editor, or run:**
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
 ```
 
-or paste the file into the Supabase SQL editor.
+**Existing project — re-run the same file.** It uses `create table if not exists`,
+`create or replace view/function`, and `drop policy if exists … create policy …`, so applying
+it again upgrades views and policies without dropping data. Re-apply after every release that
+touches `supabase/schema.sql` (Phase 10 adds `v_payables_aging`, `oldest_days` and richer
+party-balance columns).
 
-Spec-name compat: where the spec used `contacts` / `transactions` / `transaction_items`,
-the canonical tables are `parties`→`contacts` and `invoices`/`purchases` (+ items). Views
-`public.transactions` and `public.transaction_items` present those names; inserts continue
-through `invoices`/`purchases` (the accounting model needs separate sale/purchase tax rules).
+Then create an account in the app. The first business is created during onboarding and the
+signed-in user becomes its `owner`.
 
-## Scripts
+### Tenant isolation model
+
+- The browser only talks to the Express `/api` using the Supabase access token.
+- Every business route runs `requireAuth` → `requireBusiness`, resolves membership from
+  `business_members`, and filters **every** query by that `business_id`.
+- Admin (service-role) access is used only after membership is verified; it never trusts a
+  `business_id` from the request body.
+- Reporting views use `security_invoker = true`.
+- `GEMINI_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` exist only in `server/.env`.
+
+Spec-name compat: the canonical tables are `contacts`, `invoices`/`invoice_items` and
+`purchases`/`purchase_items`. Views `public.transactions` and `public.transaction_items`
+expose the spec names for reporting clients.
+
+---
+
+## 3. Verify locally
+
+```bash
+npm run typecheck     # both workspaces
+npm run build         # server -> server/dist, client -> client/dist
+npm start             # serves API + built SPA from :3001
+curl http://localhost:3001/api/health
+```
+
+A healthy response reports `supabase: configured` and `gemini: configured`. When keys are
+missing, non-auth routes still start so the setup panel can guide you.
+
+---
+
+## 4. Deployment
+
+The frontend and API deploy independently.
+
+### Frontend — Vercel
+
+`vercel.json` is included. Import the repository with these settings:
+
+- Framework preset: **Vite**
+- Root directory: repository root
+- Build command: `npm install && npm run build -w client`
+- Output directory: `client/dist`
+- Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`
+
+`VITE_API_URL` must be the public API origin (e.g. `https://api.example.com`), with no
+trailing `/api`. The SPA rewrite in `vercel.json` keeps `/app/*` routes working on refresh.
+
+### API — Render / Railway / Fly.io
+
+Build and start commands (already defined in `server/package.json`):
+
+```bash
+npm install
+npm run build -w server
+npm run start -w server       # or npm run start:prod -w server
+```
+
+Set `NODE_ENV=production` and all server secrets in the platform dashboard. The service
+serves `client/dist` too when that folder is present, so a single container can host both.
+CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
+
+### Production checklist
+
+1. Apply `supabase/schema.sql` to the production database.
+2. Confirm RLS is enabled on every business table and both required keys are server-only.
+3. Sign in, create a business, then create a second user and confirm they cannot see the
+   first business's records.
+4. Run `/api/health` against the deployed API.
+5. Check an Excel and a PDF export from `/app/reports` with real data.
+
+---
+
+## 5. Scripts
 
 | Command | What it does |
 |---|---|
@@ -65,29 +151,29 @@ through `invoices`/`purchases` (the accounting model needs separate sale/purchas
 | `npm run dev:server` | Express with hot reload (`tsx watch`) |
 | `npm run dev:client` | Vite dev server |
 | `npm run typecheck` | TypeScript checks in both workspaces |
-| `npm run build` | Compile server, build client |
+| `npm run build` | Compile server and build client |
 | `npm start` | Run the built server (serves `client/dist` if present) |
+| `npm run start:prod` | Same, with `NODE_ENV=production` |
 
-## Project rules
+## 6. Modules
 
-The binding conventions — security, money/GST formulas, UI tokens, AI guardrails — are in
-[`.cursorrules`](./.cursorrules) and [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md).
+| Route | Module |
+|---|---|
+| `/app/dashboard` | KPIs, health score, trends, alerts, demo data |
+| `/app/inventory` | Products, stock movements, CSV/XLSX import |
+| `/app/transactions` | GST sales invoices and purchase bills |
+| `/app/finance` | Expense logging and P&L |
+| `/app/crm` | Customers, suppliers, FIFO payment settlement |
+| `/app/ocr` | Gemini + Tesseract bill extraction |
+| `/app/ai-assistant` | Grounded chat and what-if simulator |
+| `/app/reports` | P&L, sales register, inventory valuation, ageing, Excel/PDF |
 
-## Build status
+## 7. Status
 
-- [x] **Phase 0** — workspace scaffold, design tokens, env validation, health check, schema written
-  and verified against PostgreSQL 18 (see [`docs/verification.md`](./docs/verification.md):
-  totals, COGS, stock, GST, RLS isolation and cancellation reversal all pass)
-- [x] **Phase 1** — React + TypeScript client, Express + TypeScript API, full shadcn/ui component
-  set, per-app env files, responsive AppShell (collapsible sidebar, business switcher, quick
-  transaction menu, user menu), routing for all eight modules
-- [x] **Phase 2 (client)** — Supabase client config, Login/Signup/Onboarding pages, `/app/*`
-  protected routes, business creation endpoint
-- [ ] **Phase 2 (database)** — apply `supabase/schema.sql` to Supabase, then create a second user
-  and verify tenant isolation
-- [ ] **Phase 3** — products, parties, inventory, stock movements
-- [ ] **Phase 4** — sales invoices, payments, COGS, PDF
-- [ ] **Phase 5** — purchases, expenses, P&L
-- [ ] **Phase 6** — dashboard KPIs, reports, Excel/PDF exports
-- [ ] **Phase 7** — Gemini insights, chat, forecast, OCR
-- [ ] **Phase 8** — responsive polish, security review, deploy guide
+- [x] **Phases 0–9** — scaffold, auth, inventory, transactions, finance, CRM, AI, reports/exports
+- [x] **Phase 10** — security/isolation audit, loading & empty states, 375 px pass, rounding,
+  deployment config, documentation
+- [ ] **Live Supabase verification** — add real keys and re-apply `supabase/schema.sql`
+
+Binding conventions live in [`.cursorrules`](./.cursorrules) and
+[`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md).

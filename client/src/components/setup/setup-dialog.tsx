@@ -108,9 +108,9 @@ export function SetupDialog({
               Browser keys — <code className="text-[11px] text-muted-foreground">client/.env</code>
             </p>
             <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-100">
-              <code>{`VITE_SUPABASE_URL="https://your-ref.supabase.co"
-VITE_SUPABASE_ANON_KEY="sb_publishable_..."
-VITE_API_URL="http://localhost:3001"`}</code>
+              <code>{`cp client/.env.example client/.env
+# Fill in every VITE_* value from your Supabase project.
+# VITE_API_URL is optional in development (Vite proxies /api).`}</code>
             </pre>
           </div>
 
@@ -122,11 +122,10 @@ VITE_API_URL="http://localhost:3001"`}</code>
               Server keys — <code className="text-[11px] text-muted-foreground">server/.env</code>
             </p>
             <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-100">
-              <code>{`SUPABASE_URL="https://your-ref.supabase.co"
-SUPABASE_ANON_KEY="..."
-SUPABASE_SERVICE_ROLE_KEY="..."
-GEMINI_API_KEY="..."
-DATABASE_URL="postgresql://...:5432/postgres"`}</code>
+              <code>{`cp server/.env.example server/.env
+# Fill in the Supabase, database and Gemini values.
+# The exact variable names are documented in README.md.
+# Never prefix a secret with VITE_.`}</code>
             </pre>
           </div>
 

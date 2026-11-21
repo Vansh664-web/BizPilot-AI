@@ -39,20 +39,22 @@ export function OnboardingPage() {
   const stateId = useId();
 
   const isSecondBusiness = businesses.length > 0;
-
-  // Onboarding requires a live session and applies to the first or any new business.
-  if (!session) return <Navigate to="/login" replace />;
-  if (isSecondBusiness && !searchParams.get('new')) {
-    return <Navigate to="/app/dashboard" replace />;
-  }
   const initialType = businesses[0]?.business_type ?? 'shop';
 
+  // All hooks must run before the navigation guards below — otherwise React
+  // sees a different hook order when the session resolves.
   const [name, setName] = useState('');
   const [businessType, setBusinessType] = useState<string>(initialType);
   const [gstin, setGstin] = useState('');
   const [state, setState] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ code?: string; message?: string }>({});
+
+  // Onboarding requires a live session and applies to the first or any new business.
+  if (!session) return <Navigate to="/login" replace />;
+  if (isSecondBusiness && !searchParams.get('new')) {
+    return <Navigate to="/app/dashboard" replace />;
+  }
 
   const trimmedName = name.trim();
   const errors: Array<{ field: string; message: string }> = [];
