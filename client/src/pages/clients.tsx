@@ -17,6 +17,7 @@ import {
   ShieldAlert,
   Sparkles,
   Wallet,
+  X,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -107,6 +108,7 @@ export function ClientsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
+  const [sort, setSort] = useState('name-asc');
   const [selected, setSelected] = useState<Client | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -151,11 +153,25 @@ export function ClientsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return clients
+    const rows = clients
       .filter((c) => category === 'all' || c.category === category)
-      .filter((c) => !q || `${c.name} ${c.company_name ?? ''} ${c.phone ?? ''} ${c.gstin ?? ''}`.toLowerCase().includes(q))
-      .sort((a, b) => Number(b.outstanding - a.outstanding));
-  }, [clients, search, category]);
+      .filter((c) => !q || `${c.name} ${c.company_name ?? ''} ${c.phone ?? ''} ${c.whatsapp ?? ''} ${c.email ?? ''} ${c.gstin ?? ''}`.toLowerCase().includes(q));
+
+    const byName = (a: Client, b: Client) =>
+      String(a.name ?? '').localeCompare(String(b.name ?? ''), 'en-IN', { sensitivity: 'base' });
+    switch (sort) {
+      case 'name-desc':
+        return rows.sort((a, b) => -byName(a, b));
+      case 'outstanding-asc':
+        return rows.sort((a, b) => Number(a.outstanding ?? 0) - Number(b.outstanding ?? 0));
+      case 'outstanding-desc':
+        return rows.sort((a, b) => Number(b.outstanding ?? 0) - Number(a.outstanding ?? 0));
+      case 'lifetime-desc':
+        return rows.sort((a, b) => Number(b.total_lifetime_value ?? b.balance_value ?? 0) - Number(a.total_lifetime_value ?? a.balance_value ?? 0));
+      default:
+        return rows.sort(byName); // A → Z by default
+    }
+  }, [clients, search, category, sort]);
 
   const stats = useMemo(() => ({
     total: clients.length,
@@ -199,17 +215,59 @@ export function ClientsPage() {
 
       <Card className="exec-card overflow-hidden">
         <CardHeader className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-[14px]">Client directory</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-[14px]">Client directory</CardTitle>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {loading
+                  ? 'Loading…'
+                  : `${filtered.length} of ${clients.length} clients · ${
+                      {
+                        'name-asc': 'A → Z',
+                        'name-desc': 'Z → A',
+                        'outstanding-asc': 'dues low → high',
+                        'outstanding-desc': 'dues high → low',
+                        'lifetime-desc': 'top lifetime value',
+                      }[sort] ?? ''
+                    }`}
+              </p>
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-[200px] flex-1">
+            <div className="relative min-w-[220px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-9 pl-9 text-[12px]" placeholder="Search name, phone, GSTIN…" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input
+                className="h-9 pl-9 pr-9 text-[12px]"
+                placeholder="Search by name, company, phone, email or GSTIN…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
             </div>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger className="h-9 w-[160px] text-[12px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-[150px] text-[12px]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All categories</SelectItem>
                 {['Wholesaler', 'Retailer', 'Distributor', 'Direct'].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={sort} onValueChange={setSort}>
+              <SelectTrigger className="h-9 w-[170px] text-[12px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="name-asc">Name A → Z</SelectItem>
+                <SelectItem value="name-desc">Name Z → A</SelectItem>
+                <SelectItem value="outstanding-asc">Outstanding low → high</SelectItem>
+                <SelectItem value="outstanding-desc">Outstanding high → low</SelectItem>
+                <SelectItem value="lifetime-desc">Lifetime value</SelectItem>
               </SelectContent>
             </Select>
           </div>

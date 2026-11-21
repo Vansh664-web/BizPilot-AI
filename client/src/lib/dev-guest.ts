@@ -1082,37 +1082,58 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
         transcript,
       }).json() as Promise<T>;
 
-      if (!transcript) return reply('Mujhe koi command nahi mili. Kripya dobara boliye.', 'No command received.');
+      if (!transcript) return reply(lang === 'en' ? 'I did not catch that. Please try again.' : 'Mujhe aapki baat samajh nahi aayi. Kripya dobara boliye.', 'No command received.');
 
-      if (/(inventory|stock|low stock|kam stock|स्टॉक|इन्वेंटरी)/i.test(lower)) {
+      // Navigation
+      if (/(dashboard|home|overview|डैशबोर्ड)/i.test(lower)) { ui_commands.push({ type: 'navigate', payload: { route: '/app/dashboard' } }); executed_actions.push({ type: 'navigate', label: 'Navigated to dashboard', status: 'ok' }); return reply(lang === 'en' ? 'Opening dashboard.' : 'Dashboard khol raha hoon.', 'Navigated to dashboard.'); }
+      if (/(inventory|stock|स्टॉक|इन्वेंटरी)/i.test(lower)) {
         const low = d.products.filter((p) => p.current_stock <= p.min_stock_alert);
-        ui_commands.push({ type: 'navigate', payload: { route: '/app/inventory', filters: /low|kam/i.test(lower) ? { status: 'low_stock' } : {} } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/inventory', status: 'ok' });
-        return reply(
-          lang === 'en' ? `You have ${low.length} low stock items. Opening inventory.` : `${low.length} products low stock par hain. Inventory khol raha hoon.`,
-          `## Inventory\n- Low stock items: **${low.length}**\n${low.slice(0,5).map((p)=>`- ${p.name}: ${p.current_stock} ${p.unit} (min ${p.min_stock_alert})`).join('\n') || '- All stocked well'}`
-        );
+        const wantLow = /(low|kam|कम)/i.test(lower);
+        ui_commands.push({ type: 'navigate', payload: { route: '/app/inventory', filters: wantLow ? { status: 'low_stock' } : {} } });
+        executed_actions.push({ type: 'navigate', label: 'Navigated to inventory', status: 'ok' });
+        return reply(lang === 'en' ? `You have ${low.length} low stock items. Opening inventory.` : `${low.length} products low stock par hain. Inventory khol raha hoon.`, `## Inventory\n- Total products: **${d.products.length}**\n- Low stock: **${low.length}**\n${low.slice(0,6).map((p)=>`- ${p.name}: ${p.current_stock} (min ${p.min_stock_alert})`).join('\n') || '- All stocked well'}`);
       }
-      if (/(due|dues|outstanding|baaki|baki|pending payment|receivable|उधार|बकाया)/i.test(lower)) {
-        const dues = d.contacts.filter((c) => c.type === 'customer').map((c) => contactRow(c)).filter((c) => c.outstanding > 0).sort((a,b2)=>b2.outstanding-a.outstanding).slice(0,5);
-        ui_commands.push({ type: 'navigate', payload: { route: '/app/clients' } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/clients', status: 'ok' });
-        const top = dues[0];
-        return reply(
-          top ? (lang === 'en' ? `${top.name} has ₹${inr(top.outstanding)} pending. Showing clients.` : `${top.name} par ₹${inr(top.outstanding)} baaki hai. Clients page khol raha hoon.`) : 'Kisi client ka pending dues nahi mila.',
-          `## Pending Dues\n${dues.map((c)=>`- **${c.name}**: ₹${inr(c.outstanding)}`).join('\n') || '- No pending dues'}`
-        );
-      }
-      if (/(profit|revenue|sales|kamai|munafa|मुनाफा|रेवेन्यू)/i.test(lower)) {
+      if (/(client|customer|crm|ग्राहक|कस्टमर)/i.test(lower)) { ui_commands.push({ type: 'navigate', payload: { route: '/app/clients' } }); executed_actions.push({ type: 'navigate', label: 'Navigated to clients', status: 'ok' }); return reply(lang === 'en' ? 'Opening clients.' : 'Clients page khol raha hoon.', 'Navigated to clients.'); }
+      if (/(transaction|invoice|sale|purchase|बिक्री|खरीद|ट्रांजैक्शन)/i.test(lower)) { ui_commands.push({ type: 'navigate', payload: { route: '/app/transactions' } }); executed_actions.push({ type: 'navigate', label: 'Navigated to transactions', status: 'ok' }); return reply(lang === 'en' ? 'Opening transactions.' : 'Transactions page khol raha hoon.', 'Navigated to transactions.'); }
+      if (/(report|export|रिपोर्ट)/i.test(lower)) { ui_commands.push({ type: 'navigate', payload: { route: '/app/reports' } }); executed_actions.push({ type: 'navigate', label: 'Navigated to reports', status: 'ok' }); return reply(lang === 'en' ? 'Opening reports.' : 'Reports page khol raha hoon.', 'Navigated to reports.'); }
+      if (/(automation|reminder|ऑटोमेशन)/i.test(lower)) { ui_commands.push({ type: 'navigate', payload: { route: '/app/automations' } }); executed_actions.push({ type: 'navigate', label: 'Navigated to automations', status: 'ok' }); return reply(lang === 'en' ? 'Opening automations.' : 'Automations page khol raha hoon.', 'Navigated to automations.'); }
+
+      // Theme
+      if (/(dark|light|theme|थीम)/i.test(lower)) { ui_commands.push({ type: 'toggle_theme' }); executed_actions.push({ type: 'toggle_theme', label: 'Toggled theme', status: 'ok' }); return reply(lang === 'en' ? 'Toggling theme.' : 'Theme change kar raha hoon.', 'Toggled theme.'); }
+
+      // Profit / revenue
+      if (/(profit|revenue|sales|kamai|munafa|मुनाफा|रेवेन्यू|business kaisa)/i.test(lower)) {
         executed_actions.push({ type: 'query_business_data', label: 'Fetched profit summary', status: 'ok' });
         return reply(
           lang === 'en' ? `This month's revenue is ₹${inr(dash.kpis.revenue)} and net profit is ₹${inr(dash.kpis.netProfit)}.` : `Is mahine revenue ₹${inr(dash.kpis.revenue)} aur net profit ₹${inr(dash.kpis.netProfit)} hai.`,
           `## Profit Summary\n| Metric | Value |\n|---|---:|\n| Revenue | ₹${inr(dash.kpis.revenue)} |\n| Net Profit | ₹${inr(dash.kpis.netProfit)} |\n| Expenses | ₹${inr(dash.kpis.expenses)} |\n| Margin | ${dash.kpis.marginPct}% |`
         );
       }
+
+      // Dues / outstanding
+      if (/(due|dues|outstanding|baaki|baki|pending payment|receivable|उधार|बकाया)/i.test(lower)) {
+        const named = d.contacts.find((c) => lower.includes(c.name.toLowerCase().split(' ')[0].toLowerCase()));
+        const rows = (named ? [contactRow(named)] : d.contacts.filter((c) => c.type === 'customer').map((c) => contactRow(c))).filter((c) => c.outstanding > 0).sort((a,b2)=>b2.outstanding-a.outstanding).slice(0,6);
+        ui_commands.push({ type: 'navigate', payload: { route: '/app/clients' } });
+        executed_actions.push({ type: 'query_business_data', label: 'Fetched client dues', status: 'ok' });
+        const top = rows[0];
+        return reply(
+          top ? (lang === 'en' ? `${top.name} has ₹${inr(top.outstanding)} pending.` : `${top.name} par ₹${inr(top.outstanding)} baaki hai.`) : (lang === 'en' ? 'No pending dues found.' : 'Koi pending dues nahi mila.'),
+          `## Pending Dues\n${rows.map((c)=>`- **${c.name}**: ₹${inr(c.outstanding)}`).join('\n') || '- No pending dues'}`
+        );
+      }
+
+      // Top products
+      if (/(top product|best product|sabse zyada|सबसे ज्यादा|highest margin)/i.test(lower)) {
+        const top = [...d.products].sort((a,b2)=> (b2.selling_price-b2.purchase_price) - (a.selling_price-a.purchase_price)).slice(0,5);
+        executed_actions.push({ type: 'query_business_data', label: 'Fetched top products', status: 'ok' });
+        return reply(lang === 'en' ? `Top product by margin is ${top[0]?.name || 'not available'}.` : `Sabse achha margin ${top[0]?.name || 'available nahi'} par hai.`, `## Top Products\n${top.map((p)=>`- **${p.name}**: margin ₹${inr(p.selling_price-p.purchase_price)} | stock ${p.current_stock}`).join('\n')}`);
+      }
+
+      // Expense log
       if (/(expense|kharcha|खर्चा|transport|rent|electricity|salary|packaging)/i.test(lower)) {
         const amtMatch = transcript.match(/(\d[\d,]*(?:\.\d+)?)/);
-        if (amtMatch && /(add|log|daal|dala|likh|record|खर्च)/i.test(lower)) {
+        if (amtMatch && /(add|log|daal|dala|likh|record|kharcha|खर्च)/i.test(lower)) {
           const amount = Number(amtMatch[1].replace(/,/g, ''));
           const cat = /rent/i.test(lower) ? 'rent' : /electric/i.test(lower) ? 'electricity' : /salary|salar/i.test(lower) ? 'salary' : /packag/i.test(lower) ? 'packaging' : /transport/i.test(lower) ? 'transport' : 'other';
           d.expenses.unshift({ id: uid('exp'), category: cat, amount: round2(amount), vendor: null, expense_date: isoDaysAgo(0), payment_mode: 'cash', notes: 'Added via voice (guest)', created_at: new Date().toISOString() } as any);
@@ -1121,41 +1142,33 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
           return reply(lang === 'en' ? `Logged ₹${inr(amount)} ${cat} expense.` : `₹${inr(amount)} ka ${cat} expense add kar diya.`, `✅ **Expense logged**\n- Amount: ₹${inr(amount)}\n- Category: ${cat}`);
         }
         ui_commands.push({ type: 'navigate', payload: { route: '/app/finance' } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/finance', status: 'ok' });
-        return reply('Expenses page khol raha hoon.', 'Opening expenses/finance.');
+        executed_actions.push({ type: 'navigate', label: 'Navigated to expenses', status: 'ok' });
+        return reply(lang === 'en' ? 'Opening expenses.' : 'Expenses page khol raha hoon.', 'Navigated to expenses.');
       }
-      if (/(dashboard|home|overview)/i.test(lower)) {
-        ui_commands.push({ type: 'navigate', payload: { route: '/app/dashboard' } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/dashboard', status: 'ok' });
-        return reply('Dashboard khol raha hoon.', 'Navigated to dashboard.');
+
+      // Reminder draft
+      if (/(remind|reminder|yaad dil|याद दिला|whatsapp)/i.test(lower)) {
+        const contact = d.contacts.find((c) => lower.includes(c.name.toLowerCase().split(' ')[0].toLowerCase())) || d.contacts.find((c) => c.type === 'customer');
+        const row = contact ? contactRow(contact) : null;
+        const due = row?.outstanding ?? 0;
+        if (row) {
+          ui_commands.push({ type: 'draft_reminder', payload: { clientId: row.id, clientName: row.name, phone: (contact as any).phone, amount: due, messageHi: `Namaste ${row.name} ji, aapka ₹${inr(due)} ka payment pending hai. Kripya jaldi payment kar dein. Dhanyavaad.`, messageEn: `Hello ${row.name}, your pending payment of ₹${inr(due)} is due. Please pay at your convenience. Thank you.` } });
+          executed_actions.push({ type: 'draft_reminder', label: `Drafted reminder for ${row.name}`, status: 'ok' });
+          return reply(lang === 'en' ? `Drafted WhatsApp reminder for ${row.name}.` : `${row.name} ke liye WhatsApp reminder draft kar diya.`, `## Reminder Draft\n- Client: **${row.name}**\n- Due: ₹${inr(due)}`);
+        }
       }
-      if (/(client|customer|crm|ग्राहक)/i.test(lower)) {
-        ui_commands.push({ type: 'navigate', payload: { route: '/app/clients' } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/clients', status: 'ok' });
-        return reply('Clients page khol raha hoon.', 'Navigated to clients.');
-      }
-      if (/(transaction|invoice|sale|purchase|बिक्री|खरीद)/i.test(lower)) {
-        ui_commands.push({ type: 'navigate', payload: { route: '/app/transactions' } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/transactions', status: 'ok' });
-        return reply('Transactions page khol raha hoon.', 'Navigated to transactions.');
-      }
-      if (/(report|export|रिपोर्ट)/i.test(lower)) {
-        ui_commands.push({ type: 'navigate', payload: { route: '/app/reports' } });
-        executed_actions.push({ type: 'navigate', label: 'Navigated to /app/reports', status: 'ok' });
-        return reply('Reports page khol raha hoon.', 'Navigated to reports.');
-      }
-      if (/(dark|light|theme)/i.test(lower)) {
-        ui_commands.push({ type: 'toggle_theme' });
-        executed_actions.push({ type: 'toggle_theme', label: 'Toggled theme', status: 'ok' });
-        return reply('Theme change kar raha hoon.', 'Toggled theme.');
+
+      // Help / greeting
+      if (/(hello|hi|namaste|hey|kaise ho|क्या कर सकते)/i.test(lower)) {
+        return reply(lang === 'en' ? 'Hello! I can help with dashboard, stock, dues, profit, expenses, reminders, and navigation.' : 'Namaste! Main dashboard, stock, dues, profit, expenses, reminders aur navigation mein aapki madad kar sakta hoon.', '## I can help with\n- Profit/revenue summary\n- Low stock / inventory\n- Client dues / reminders\n- Add expense by voice\n- Navigate dashboard pages\n- Toggle theme');
       }
 
       executed_actions.push({ type: 'query_business_data', label: 'Guest preview response', status: 'ok' });
       return reply(
         lang === 'en'
-          ? `I heard: "${transcript}". In guest demo mode, I can navigate pages, show profit, dues, stock, and log simple expenses. Connect Supabase/Gemini for full live control.`
-          : `Maine suna: "${transcript}". Guest demo mode mein main navigation, profit, dues, stock check, aur simple expense log kar sakta hoon. Full live control ke liye Supabase/Gemini connect karein.`,
-        `**Guest voice preview**\n\nYou said: ${transcript}\n\nTry: "Show low stock", "Is mahine ka profit kitna hai?", "Sharma Traders ka pending balance", "Dashboard kholo", "Transport ka 2500 kharcha add kar do".`
+          ? `I heard: "${transcript}". I can help with profit, stock, dues, expenses, reminders, and navigation. For full live AI control, connect Supabase and Gemini.`
+          : `Maine suna: "${transcript}". Main profit, stock, dues, expenses, reminders aur navigation mein madad kar sakta hoon. Full live AI control ke liye Supabase aur Gemini connect karein.`,
+        `**Guest voice preview**\n\nYou said: ${transcript}\n\nTry:\n- "Is mahine ka profit kitna hai?"\n- "Show low stock"\n- "Sharma Traders ka pending balance"\n- "Transport ka 2500 kharcha add kar do"\n- "Draft reminder for Sharma Traders"\n- "Dashboard kholo"`
       );
     }
   }
