@@ -35,12 +35,12 @@ Two files, one security boundary:
 
 | Variable | File | Exposure | Purpose |
 |---|---|---|---|
-| `VITE_SUPABASE_URL` | `client/.env` | browser | Auth client |
-| `VITE_SUPABASE_ANON_KEY` | `client/.env` | browser | Auth session (public by design) |
+| `VITE_SUPABASE_URL` | `client/.env` | browser | Auth client — use `https://<ref>.supabase.co`, not the dashboard URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `client/.env` | browser | `sb_publishable_…` auth key (`VITE_SUPABASE_ANON_KEY` also works) |
 | `VITE_API_URL` | `client/.env` | browser | API origin; leave empty locally to use the Vite proxy |
 | `SUPABASE_URL` | `server/.env` | **server only** | Supabase project URL |
 | `SUPABASE_ANON_KEY` | `server/.env` | **server only** | Verifies browser access tokens |
-| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | **server only** | Admin reads; still scoped to `business_id` |
+| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | **server only** | Admin reads; still scoped to `business_id` (`SUPABASE_SECRET_KEY` is accepted) |
 | `GEMINI_API_KEY` | `server/.env` | **server only** | AI chat, what-if and OCR parsing |
 | `DATABASE_URL` | `server/.env` | CLI only | Applying SQL migrations with `psql` |
 | `CLIENT_ORIGIN` | `server/.env` | server | CORS allow-list for the deployed web origin |
@@ -129,7 +129,7 @@ The frontend and API deploy independently.
 - Root directory: repository root
 - Build command: `npm install && npm run build -w client`
 - Output directory: `client/dist`
-- Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`
+- Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_URL`
 
 `VITE_API_URL` must be the public API origin (e.g. `https://api.example.com`), with no
 trailing `/api`. The SPA rewrite in `vercel.json` keeps `/app/*` routes working on refresh.

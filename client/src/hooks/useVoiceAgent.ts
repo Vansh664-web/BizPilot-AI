@@ -76,6 +76,13 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
   const optionsRef = useRef(options);
 
   useEffect(() => { continuousRef.current = continuous; }, [continuous]);
+  useEffect(() => {
+    if (continuous && status === 'idle') {
+      if (usingFallbackRef.current) void startMediaRecording();
+      else startListening();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [continuous]);
   useEffect(() => { mutedRef.current = isMuted; }, [isMuted]);
   useEffect(() => { statusRef.current = status; }, [status]);
   useEffect(() => { languageModeRef.current = languageMode; }, [languageMode]);
@@ -92,9 +99,33 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     }
   }, []);
 
+  const unlockSpeech = useCallback(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.resume();
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      u.rate = 1;
+      u.pitch = 1;
+      u.onend = () => { try { synth.cancel(); } catch { /* ignore */ } };
+      u.onerror = () => { /* ignore */ };
+      synth.speak(u);
+    } catch { /* ignore */ }
+  }, []);
+
   const speak = useCallback((text: string, lang: 'hi' | 'en' | 'hinglish') => {
+    const restartListening = () => {
+      if (continuousRef.current && !mutedRef.current) {
+        if (usingFallbackRef.current) void startMediaRecording();
+        else startListening();
+      } else {
+        setStatus('idle');
+      }
+    };
+
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || mutedRef.current || !text.trim()) {
-      if (continuousRef.current) setTimeout(() => { if (usingFallbackRef.current) void startMediaRecording(); else startListening(); }, 250);
+      if (continuousRef.current) setTimeout(restartListening, 250);
       else setStatus('idle');
       return;
     }
@@ -112,15 +143,12 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     utterance.volume = 1;
 
     let finished = false;
+    let watchdog: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       if (finished) return;
       finished = true;
-      if (continuousRef.current && !mutedRef.current) {
-        if (usingFallbackRef.current) void startMediaRecording();
-        else startListening();
-      } else {
-        setStatus('idle');
-      }
+      if (watchdog) clearTimeout(watchdog);
+      restartListening();
     };
 
     utterance.onstart = () => setStatus('speaking');
@@ -133,8 +161,14 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     setStatus('speaking');
     try {
       synth.speak(utterance);
-      // Chrome sometimes pauses synthesis; nudge it.
       setTimeout(() => { try { synth.resume(); } catch { /* ignore */ } }, 250);
+      // Watchdog: some browsers never fire onend.
+      const approxMs = Math.max(4000, Math.min(30000, text.length * 90));
+      watchdog = setTimeout(() => {
+        console.warn('[voice] speech watchdog fired');
+        try { synth.cancel(); } catch { /* ignore */ }
+        finish();
+      }, approxMs);
     } catch (e) {
       console.warn('[voice] speak failed', e);
       finish();
@@ -202,7 +236,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       return;
     }
     try {
-      if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); window.speechSynthesis.resume(); } catch { /* ignore */ } }
+      unlockSpeech();
       cleanupMedia();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -242,7 +276,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       const msg = err instanceof Error ? err.message : 'Microphone permission denied or unavailable.';
       optionsRef.current.onError?.(msg);
     }
-  }, [cleanupMedia, submitAudio]);
+  }, [cleanupMedia, submitAudio, unlockSpeech]);
 
   const stopMediaRecording = useCallback(() => {
     const rec = mediaRecorderRef.current;
@@ -296,7 +330,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     }
     usingFallbackRef.current = false;
     try { recognitionRef.current?.stop?.(); } catch { /* ignore */ }
-    if (typeof window !== 'undefined' && window.speechSynthesis) { try { window.speechSynthesis.cancel(); window.speechSynthesis.resume(); } catch { /* ignore */ } }
+    unlockSpeech();
     const recognition = new Ctor();
     recognitionRef.current = recognition;
     recognition.continuous = false;
@@ -344,7 +378,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       else if (statusRef.current === 'listening') setStatus('idle');
     };
     recognition.start();
-  }, [submitTranscript]);
+  }, [submitTranscript, startMediaRecording, unlockSpeech]);
 
   const stopListening = useCallback(() => {
     continuousRef.current = false;
