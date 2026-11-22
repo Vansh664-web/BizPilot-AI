@@ -73,6 +73,13 @@ export const PILL_NAV: NavItem[] = [
 
 export const MORE_NAV: NavItem[] = [
   {
+    label: 'AI Operator',
+    href: '/app/operator',
+    icon: Bot,
+    description: 'Daily briefing, approvals, prepared documents and close-of-day report.',
+    phase: 'Phase 12',
+  },
+  {
     label: 'Reports & Exports',
     href: '/app/reports',
     icon: BarChart3,

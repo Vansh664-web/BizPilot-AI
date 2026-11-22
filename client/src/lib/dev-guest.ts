@@ -230,11 +230,11 @@ function isoDaysAhead(days: number): string {
 }
 
 const PRODUCT_SEED = [
-  ['Premium Basmati Rice 5kg', 'RICE-5KG', 'Grains & Pulses', 420, 560, 5, 140, 20],
-  ['Toor Dal 1kg', 'DAL-TOOR', 'Grains & Pulses', 148, 195, 5, 220, 40],
+  ['Premium Basmati Rice 5kg', 'RICE-5KG', 'Grains & Pulses', 420, 560, 5, 140, 155],
+  ['Toor Dal 1kg', 'DAL-TOOR', 'Grains & Pulses', 148, 195, 5, 220, 235],
   ['Masoor Dal 1kg', 'DAL-MASOOR', 'Grains & Pulses', 132, 178, 5, 180, 40],
   ['Fortune Sunflower Oil 1L', 'OIL-SUN-1L', 'Edible Oils', 132, 168, 5, 160, 30],
-  ['Groundnut Oil 5L', 'OIL-GND-5L', 'Edible Oils', 690, 840, 5, 60, 10],
+  ['Groundnut Oil 5L', 'OIL-GND-5L', 'Edible Oils', 690, 840, 5, 60, 70],
   ['Aashirvaad Atta 10kg', 'ATTA-10KG', 'Flour & Grains', 390, 480, 5, 90, 15],
   ['Sugar 1kg', 'SUGAR-1KG', 'Staples', 46, 62, 5, 300, 50],
   ['Tata Salt 1kg', 'SALT-1KG', 'Staples', 28, 42, 5, 400, 60],
@@ -263,6 +263,34 @@ const EXPENSE_SEED: Array<[string, number, number, string]> = [
   ['maintenance', 2870, 38, 'Godown repair'],
 ];
 
+interface OperatorArtifact {
+  id?: string;
+  kind: 'purchase_order' | 'draft_invoice' | 'message';
+  label: string;
+  number?: string | null;
+  amount?: number;
+  body?: string;
+  phone?: string | null;
+  href?: string | null;
+  meta?: Record<string, unknown>;
+}
+
+interface OperatorOperation {
+  id: string;
+  kind: 'restock_purchase' | 'payment_followups' | 'replenishment_invoices';
+  status: 'pending' | 'approved' | 'rejected';
+  priority: 'critical' | 'high' | 'medium' | 'low';
+  title: string;
+  summary: string;
+  reason: string;
+  impactAmount: number;
+  confidence: number;
+  payload: Record<string, any>;
+  preparedDocs: OperatorArtifact[];
+  createdAt: string;
+  approvedAt?: string | null;
+}
+
 interface Store {
   products: Product[];
   contacts: Contact[];
@@ -270,6 +298,7 @@ interface Store {
   expenses: Expense[];
   movements: Movement[];
   chat: Array<{ id: string; role: 'user' | 'assistant'; content: string; created_at: string }>;
+  operations: OperatorOperation[];
   seq: number;
 }
 
@@ -334,7 +363,7 @@ function makeStore(): Store {
     const tax = round2((taxable * gstRate) / 100);
     const total = round2(taxable + tax + (type === 'purchase' ? 120 : 0));
     const dueDays = 15 - (i % 5) * 12; // some future, some overdue
-    const date = isoDaysAgo((i * 3) % 90);
+    const date = i < 3 ? isoDaysAgo(0) : isoDaysAgo((i * 3) % 90);
     const dueDate = dueDays >= 0 ? isoDaysAhead(dueDays) : isoDaysAgo(-dueDays);
     const paidRatio = i % 6 === 0 ? 1 : i % 6 === 1 || i % 6 === 2 ? 0.4 : 0;
     const amountPaid = round2(total * paidRatio);
@@ -392,11 +421,11 @@ function makeStore(): Store {
     created_at: `${isoDaysAgo(days)}T09:00:00.000Z`,
   }));
 
-  return { products, contacts, docs, expenses, movements, chat: [], seq: 1000 };
+  return { products, contacts, docs, expenses, movements, chat: [], operations: [], seq: 1000 };
 }
 
 function makeEmptyStore(): Store {
-  return { products: [], contacts: [], docs: [], expenses: [], movements: [], chat: [], seq: 1000 };
+  return { products: [], contacts: [], docs: [], expenses: [], movements: [], chat: [], operations: [], seq: 1000 };
 }
 
 const stores: Partial<Record<'demo' | 'user', Store>> = {};
@@ -790,6 +819,605 @@ function dashboardPayload(range: string) {
 }
 
 // ---------------------------------------------------------------------------
+// AI Operator — guest preview engine
+// ---------------------------------------------------------------------------
+
+interface GuestCandidate {
+  kind: OperatorOperation['kind'];
+  priority: OperatorOperation['priority'];
+  title: string;
+  summary: string;
+  reason: string;
+  impactAmount: number;
+  confidence: number;
+  payload: Record<string, any>;
+}
+
+function guestOperatorCandidates(d: Store): GuestCandidate[] {
+  const today = isoDaysAgo(0);
+  const since = isoDaysAgo(29);
+  const candidates: GuestCandidate[] = [];
+
+  const velocity = new Map<string, number>();
+  for (const doc of d.docs) {
+    if (doc.type !== 'sale' || doc.status === 'draft' || doc.status === 'cancelled' || doc.date < since) continue;
+    for (const item of doc.items) velocity.set(item.product_id, (velocity.get(item.product_id) ?? 0) + item.qty);
+  }
+
+  const lowStock = d.products
+    .filter((product) => product.current_stock <= product.min_stock_alert)
+    .sort((a, b) => a.current_stock - b.current_stock);
+  if (lowStock.length > 0) {
+    const supplier = d.contacts.find((contact) => contact.type === 'supplier') ?? null;
+    const items = lowStock.slice(0, 10).map((product) => {
+      const sold30 = velocity.get(product.id) ?? 0;
+      const target = Math.ceil(Math.max((sold30 / 30) * 21, product.min_stock_alert * 1.5));
+      const suggestedQty = Math.max(1, target - product.current_stock);
+      return {
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        unit: product.unit,
+        onHand: round2(product.current_stock),
+        minAlert: round2(product.min_stock_alert),
+        unitsSold30d: round2(sold30),
+        suggestedQty,
+        unitCost: round2(product.avg_cost),
+        gstRate: product.gst_rate,
+        estimatedCost: round2(suggestedQty * product.avg_cost),
+        expectedRevenue: round2(suggestedQty * product.selling_price),
+      };
+    });
+    const totalCost = round2(items.reduce((sum, item) => sum + item.estimatedCost, 0));
+    const expectedRevenue = round2(items.reduce((sum, item) => sum + item.expectedRevenue, 0));
+    const outOfStock = items.filter((item) => item.onHand <= 0).length;
+    candidates.push({
+      kind: 'restock_purchase',
+      priority: outOfStock > 0 ? 'critical' : 'high',
+      title: `Restock ${items.length} low-stock item${items.length === 1 ? '' : 's'}`,
+      summary: `Buy ${items.reduce((sum, item) => sum + item.suggestedQty, 0)} units for about ${inr(totalCost)}${supplier ? ` from ${supplier.name}` : ''}.`,
+      reason: `${outOfStock > 0 ? `${outOfStock} item${outOfStock === 1 ? ' is' : 's are'} out of stock. ` : ''}Quantities are based on 30-day sales and a 21-day cover target. Expected resale value is ${inr(expectedRevenue)}.`,
+      impactAmount: totalCost,
+      confidence: velocity.size ? 88 : 70,
+      payload: {
+        supplier: supplier ? { id: supplier.id, name: supplier.name, phone: supplier.phone } : null,
+        items,
+        totalCost,
+        expectedRevenue,
+        targetDays: 21,
+        narrative: `${items.length} products are below reorder level. ${items.slice(0, 3).map((item) => `${item.name} (${item.suggestedQty} ${item.unit})`).join(', ')} are the biggest gaps.`,
+      },
+    });
+  }
+
+  const openSales = d.docs.filter((doc) => doc.type === 'sale' && doc.balance > 0.01 && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const followups = d.contacts
+    .filter((contact) => contact.type === 'customer')
+    .map((contact) => {
+      const bills = openSales.filter((doc) => doc.contact_id === contact.id);
+      const outstanding = round2(bills.reduce((sum, doc) => sum + doc.balance, 0));
+      const overdueBills = bills.filter((doc) => doc.due_date < today);
+      const overdue = round2(overdueBills.reduce((sum, doc) => sum + doc.balance, 0));
+      const oldest = bills.reduce((max, doc) => {
+        const days = Math.max(0, Math.floor((new Date(`${today}T00:00:00`).getTime() - new Date(`${doc.due_date}T00:00:00`).getTime()) / 86_400_000));
+        return Math.max(max, days);
+      }, 0);
+      return { contact, bills, outstanding, overdue, oldest };
+    })
+    .filter((row) => row.outstanding > 0)
+    .sort((a, b) => b.outstanding - a.outstanding)
+    .slice(0, 6);
+
+  if (followups.length) {
+    const clients = followups.map((row) => {
+      const bills = row.bills.slice(0, 4);
+      const invoiceText = bills.map((bill) => `#${bill.invoice_number} (${inr(bill.balance)})`).join(', ');
+      return {
+        contactId: row.contact.id,
+        name: row.contact.name,
+        phone: row.contact.phone,
+        outstanding: row.outstanding,
+        overdueDays: row.oldest,
+        invoices: bills.map((bill) => ({ id: bill.id, invoiceNo: bill.invoice_number, balance: bill.balance, dueDate: bill.due_date })),
+        message: `Namaste ${row.contact.name}, a gentle reminder that ${invoiceText || 'your outstanding invoices'} is outstanding${row.overdue > 0 ? ` and now ${row.oldest} days overdue` : ''}. Kindly arrange payment or let us know when to expect it. Thank you — ${inr(row.outstanding)} in total.`,
+      };
+    });
+    const totalOutstanding = round2(clients.reduce((sum, client) => sum + client.outstanding, 0));
+    const overdueTotal = round2(followups.reduce((sum, row) => sum + row.overdue, 0));
+    candidates.push({
+      kind: 'payment_followups',
+      priority: overdueTotal > 0 ? 'high' : 'medium',
+      title: `Prepare ${clients.length} payment follow-up${clients.length === 1 ? '' : 's'}`,
+      summary: `${inr(totalOutstanding)} is outstanding${overdueTotal > 0 ? `, including ${inr(overdueTotal)} overdue` : ''}. Personalised messages are ready.`,
+      reason: `The oldest due is ${Math.max(...clients.map((client) => client.overdueDays))} days overdue. Approving prepares WhatsApp messages for you to review and send.`,
+      impactAmount: totalOutstanding,
+      confidence: 94,
+      payload: { clients, totalOutstanding, overdueTotal },
+    });
+  }
+
+  const history = new Map<string, {
+    dates: Set<string>;
+    revenue: number;
+    products: Map<string, { name: string; qty: number; orders: Set<string> }>;
+  }>();
+  for (const doc of d.docs) {
+    if (doc.type !== 'sale' || doc.status === 'draft' || doc.status === 'cancelled') continue;
+    const entry = history.get(doc.contact_id) ?? { dates: new Set<string>(), revenue: 0, products: new Map() };
+    entry.dates.add(doc.date);
+    entry.revenue += doc.taxable_total;
+    for (const item of doc.items) {
+      const product = entry.products.get(item.product_id) ?? { name: item.product_name, qty: 0, orders: new Set<string>() };
+      product.qty += item.qty;
+      product.orders.add(doc.date);
+      entry.products.set(item.product_id, product);
+    }
+    history.set(doc.contact_id, entry);
+  }
+
+  const draftClients = [...history.entries()]
+    .map(([contactId, entry]) => {
+      const dates = [...entry.dates].sort();
+      const lastDate = dates[dates.length - 1] ?? today;
+      const firstDate = dates[0] ?? lastDate;
+      const spanDays = Math.max(1, Math.floor((new Date(`${lastDate}T00:00:00`).getTime() - new Date(`${firstDate}T00:00:00`).getTime()) / 86_400_000));
+      const cadence = Math.max(7, Math.round(spanDays / Math.max(dates.length - 1, 1)));
+      const daysSince = Math.max(0, Math.floor((new Date(`${today}T00:00:00`).getTime() - new Date(`${lastDate}T00:00:00`).getTime()) / 86_400_000));
+      return { contactId, entry, dates, lastDate, daysSince, cadence, due: daysSince >= Math.max(7, Math.round(cadence * 0.8)) };
+    })
+    .filter((row) => row.entry.dates.size >= 2 && row.due)
+    .sort((a, b) => b.entry.revenue - a.entry.revenue)
+    .slice(0, 2)
+    .map((row) => {
+      const contact = d.contacts.find((item) => item.id === row.contactId);
+      if (!contact) return null;
+      const items = [...row.entry.products.entries()]
+        .sort((a, b) => b[1].qty - a[1].qty)
+        .slice(0, 3)
+        .map(([productId, value]) => {
+          const product = d.products.find((item) => item.id === productId);
+          const qty = Math.max(1, Math.ceil(value.qty / Math.max(value.orders.size, 1)));
+          const rate = round2(product?.selling_price ?? 0);
+          const gstRate = product?.gst_rate ?? 0;
+          return {
+            productId,
+            name: product?.name ?? value.name,
+            qty,
+            rate,
+            gstRate,
+            lineTotal: round2(qty * rate * (1 + gstRate / 100)),
+          };
+        })
+        .filter((item) => item.rate > 0);
+      if (!items.length) return null;
+      return {
+        contactId: contact.id,
+        name: contact.name,
+        phone: contact.phone,
+        rationale: `Usually reorders every ~${row.cadence} days; last invoice was ${row.daysSince} days ago.`,
+        total: round2(items.reduce((sum, item) => sum + item.lineTotal, 0)),
+        items,
+      };
+    })
+    .filter((client): client is NonNullable<typeof client> => Boolean(client));
+
+  if (draftClients.length) {
+    const total = round2(draftClients.reduce((sum, client) => sum + client.total, 0));
+    candidates.push({
+      kind: 'replenishment_invoices',
+      priority: 'medium',
+      title: `Prepare ${draftClients.length} replenishment invoice${draftClients.length === 1 ? '' : 's'}`,
+      summary: `Draft GST invoices worth ${inr(total)} for repeat customers whose reorder window is due.`,
+      reason: "Built from each client's own order history and current selling prices. Drafts stay editable and do not affect stock until issued.",
+      impactAmount: total,
+      confidence: 82,
+      payload: { clients: draftClients, total },
+    });
+  }
+
+  return candidates;
+}
+
+function ensureGuestOperations(d: Store): OperatorOperation[] {
+  const today = isoDaysAgo(0);
+  const candidates = guestOperatorCandidates(d);
+  const todayPrefix = `aiop-${today}-`;
+
+  for (const candidate of candidates) {
+    const existing = d.operations.find((operation) => operation.id === `${todayPrefix}${candidate.kind}`);
+    if (existing) {
+      if (existing.status === 'pending') {
+        Object.assign(existing, candidate, { status: 'pending' as const });
+      }
+      continue;
+    }
+    d.operations.push({
+      ...candidate,
+      id: `${todayPrefix}${candidate.kind}`,
+      status: 'pending',
+      preparedDocs: [],
+      createdAt: new Date().toISOString(),
+      approvedAt: null,
+    });
+  }
+
+  d.operations = d.operations.filter((operation) =>
+    operation.status !== 'pending' || candidates.some((candidate) => operation.id === `${todayPrefix}${candidate.kind}`),
+  );
+  return d.operations;
+}
+
+function guestPrepared(operations: OperatorOperation[]) {
+  return operations
+    .filter((operation) => operation.status === 'approved' && operation.preparedDocs.length > 0)
+    .map((operation) => ({
+      actionId: operation.id,
+      actionTitle: operation.title,
+      kind: operation.kind,
+      approvedAt: operation.approvedAt ?? null,
+      artifacts: operation.preparedDocs,
+    }));
+}
+
+function guestOperatorSnapshot() {
+  const d = db();
+  const today = isoDaysAgo(0);
+  const operations = ensureGuestOperations(d);
+  const todaySales = d.docs.filter((doc) => doc.type === 'sale' && doc.date === today && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const todayExpenses = d.expenses.filter((expense) => expense.expense_date === today);
+  const sales = round2(todaySales.reduce((sum, doc) => sum + doc.taxable_total, 0));
+  const cogs = round2(todaySales.reduce((sum, doc) => sum + doc.items.reduce((lineSum, item) => lineSum + item.qty * item.unit_cost, 0), 0));
+  const expenses = round2(todayExpenses.reduce((sum, expense) => sum + expense.amount, 0));
+  const profit = round2(sales - cogs - expenses);
+  const collected = round2(todaySales.reduce((sum, doc) => sum + doc.amount_paid, 0));
+  const openSales = d.docs.filter((doc) => doc.type === 'sale' && doc.balance > 0.01 && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const totalReceivables = round2(openSales.reduce((sum, doc) => sum + doc.balance, 0));
+  const overdueReceivables = round2(openSales.filter((doc) => doc.due_date < today).reduce((sum, doc) => sum + doc.balance, 0));
+  const lowStock = d.products.filter((product) => product.current_stock <= product.min_stock_alert);
+  const stockValue = round2(d.products.reduce((sum, product) => sum + product.current_stock * product.avg_cost, 0));
+  const pending = operations.filter((operation) => operation.status === 'pending');
+  const prepared = guestPrepared(operations);
+  const isEmptyWorkspace = d.products.length === 0 && openSales.length === 0 && todaySales.length === 0;
+  const marginPct = sales > 0 ? (profit / sales) * 100 : 0;
+  const marginScore = sales > 0 ? Math.max(0, Math.min(100, marginPct * 5)) : 55;
+  const stockScore = d.products.length ? ((d.products.length - lowStock.length) / d.products.length) * 100 : 100;
+  const collectionScore = totalReceivables > 0 ? ((totalReceivables - overdueReceivables) / totalReceivables) * 100 : 100;
+  const healthScore = isEmptyWorkspace ? 60 : Math.max(0, Math.min(100, Math.round(marginScore * 0.3 + stockScore * 0.35 + collectionScore * 0.35)));
+  const status = isEmptyWorkspace ? 'watch' : healthScore < 45 || overdueReceivables > totalReceivables * 0.55 ? 'critical' : pending.length > 0 || lowStock.length > 0 || overdueReceivables > 0 ? 'watch' : 'good';
+  const topSale = [...todaySales].sort((a, b) => b.total - a.total)[0];
+  const topItem = topSale?.items[0];
+  const oldestDue = openSales.filter((doc) => doc.due_date < today).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+
+  const headline = pending.length
+    ? `${pending.length} decision${pending.length === 1 ? '' : 's'} ready for your approval`
+    : overdueReceivables > 0 && lowStock.length > 0
+      ? `${inr(overdueReceivables)} overdue and ${lowStock.length} item${lowStock.length === 1 ? '' : 's'} low on stock`
+      : overdueReceivables > 0
+        ? `${inr(overdueReceivables)} is still overdue`
+        : lowStock.length > 0
+          ? `${lowStock.length} product${lowStock.length === 1 ? ' needs' : 's need'} restocking`
+          : sales > 0
+            ? 'Today is running smoothly'
+            : 'Your workspace is ready when you are';
+  const summary = [
+    sales > 0 ? `You billed ${inr(sales)} across ${todaySales.length} invoice${todaySales.length === 1 ? '' : 's'} today, with ${inr(profit)} net profit.` : 'No sales have been billed yet today.',
+    overdueReceivables > 0 ? `${inr(overdueReceivables)} is overdue.` : 'No overdue receivables.',
+    d.products.length === 0 ? 'No inventory has been added yet.' : lowStock.length > 0 ? `${lowStock.length} product${lowStock.length === 1 ? ' is' : 's are'} below reorder level.` : 'Inventory is above reorder levels.',
+    pending.length ? `I have prepared ${pending.length} action${pending.length === 1 ? '' : 's'} for you.` : '',
+  ].filter(Boolean).join(' ');
+
+  const highlights = [
+    topSale ? `${topSale.contact_name} was today's largest invoice at ${inr(topSale.total)}.` : '',
+    collected > 0 ? `${inr(collected)} was collected today.` : '',
+    expenses > 0 ? `Operating expenses today were ${inr(expenses)}.` : '',
+    topItem ? `${topItem.product_name} led today's billed items.` : '',
+  ].filter(Boolean);
+  if (!highlights.length) highlights.push('No transactions yet — the AI operator is watching demand, dues and stock.');
+
+  const risks: Array<{ level: 'critical' | 'warning' | 'info'; title: string; detail: string }> = [];
+  if (overdueReceivables > 0) risks.push({
+    level: overdueReceivables > totalReceivables * 0.5 ? 'critical' : 'warning',
+    title: `${inr(overdueReceivables)} overdue`,
+    detail: oldestDue ? `${oldestDue.contact_name} is the oldest due, ${Math.max(0, Math.floor((new Date(`${today}T00:00:00`).getTime() - new Date(`${oldestDue.due_date}T00:00:00`).getTime()) / 86_400_000))} days late.` : 'Prepare follow-ups from the approval queue.',
+  });
+  if (lowStock.length) risks.push({ level: 'warning', title: `${lowStock.length} low-stock item${lowStock.length === 1 ? '' : 's'}`, detail: 'The restock purchase order is ready for approval.' });
+  if (!sales) risks.push({ level: 'info', title: 'No sales billed today', detail: 'Use the day to clear follow-ups and prepare tomorrow’s stock.' });
+  if (pending.length) risks.push({ level: 'info', title: `${pending.length} approval${pending.length === 1 ? '' : 's'} waiting`, detail: 'Approving an action prepares the real document or message.' });
+
+  return {
+    generatedAt: new Date().toISOString(),
+    date: today,
+    business: { name: getGuestBusiness().name, currency: 'INR' },
+    briefing: {
+      headline,
+      summary,
+      healthScore,
+      status,
+      metrics: {
+        todaySales: sales,
+        todayProfit: profit,
+        todayInvoices: todaySales.length,
+        collectedToday: collected,
+        expensesToday: expenses,
+        overdueReceivables,
+        totalReceivables,
+        lowStockCount: lowStock.length,
+        stockValue,
+        pendingApprovals: pending.length,
+        preparedDocs: prepared.reduce((sum, item) => sum + item.artifacts.length, 0),
+      },
+      highlights: highlights.slice(0, 4),
+      risks: risks.slice(0, 4),
+    },
+    approvals: operations.map((operation) => ({
+      id: operation.id,
+      kind: operation.kind,
+      title: operation.title,
+      summary: operation.summary,
+      reason: operation.reason,
+      status: operation.status,
+      priority: operation.priority,
+      impactAmount: operation.impactAmount,
+      confidence: operation.confidence,
+      payload: operation.payload,
+      preparedDocs: operation.preparedDocs,
+      createdAt: operation.createdAt,
+      approvedAt: operation.approvedAt ?? null,
+    })),
+    prepared,
+  };
+}
+
+function guestCreateDraftDoc(
+  d: Store,
+  type: 'sale' | 'purchase',
+  contact: Contact,
+  items: Array<{ productId: string; name: string; qty: number; rate: number; gstRate: number; unitCost: number }>,
+  notes: string,
+): Doc {
+  const docItems: DocItem[] = items.map((item) => {
+    const taxable = round2(item.qty * item.rate);
+    const tax = round2(taxable * item.gstRate / 100);
+    return {
+      id: uid('item'),
+      product_id: item.productId,
+      product_name: item.name,
+      qty: item.qty,
+      rate: item.rate,
+      taxable_value: taxable,
+      line_total: round2(taxable + tax),
+      unit_cost: item.unitCost,
+      gst_rate: item.gstRate,
+    };
+  });
+  const taxableTotal = round2(docItems.reduce((sum, item) => sum + item.taxable_value, 0));
+  const taxTotal = round2(docItems.reduce((sum, item) => sum + item.taxable_value * item.gst_rate / 100, 0));
+  const total = round2(taxableTotal + taxTotal);
+  const doc: Doc = {
+    id: uid('doc'),
+    type,
+    invoice_number: `${type === 'sale' ? 'INV' : 'PUR'}/2026-27/${String(++d.seq).padStart(4, '0')}`,
+    contact_id: contact.id,
+    contact_name: contact.name,
+    date: isoDaysAgo(0),
+    due_date: isoDaysAhead(15),
+    status: 'draft',
+    taxable_total: taxableTotal,
+    tax_total: taxTotal,
+    total,
+    amount_paid: 0,
+    balance: total,
+    items: docItems,
+    notes,
+    created_at: new Date().toISOString(),
+  };
+  d.docs.unshift(doc);
+  return doc;
+}
+
+function guestApproveOperation(d: Store, id: string): OperatorOperation {
+  const operation = d.operations.find((item) => item.id === id);
+  if (!operation) throw new Error('AI action not found');
+  if (operation.status !== 'pending') throw new Error('This action has already been handled');
+
+  if (operation.kind === 'restock_purchase') {
+    const supplier = d.contacts.find((contact) => contact.id === operation.payload.supplier?.id);
+    const items = (operation.payload.items ?? []) as Array<{
+      productId: string; name: string; suggestedQty: number; unitCost: number; gstRate: number;
+    }>;
+    const draftText = [
+      `Purchase order draft — ${isoDaysAgo(0)}`,
+      `Supplier: ${supplier?.name ?? operation.payload.supplier?.name ?? 'Not selected'}`,
+      ...items.map((item) => `${item.name}: ${item.suggestedQty} @ ${inr(item.unitCost)}`),
+      `Estimated pre-tax total: ${inr(operation.payload.totalCost ?? 0)}`,
+      'PO total includes GST.',
+    ].join('\n');
+    if (supplier && items.length) {
+      const doc = guestCreateDraftDoc(
+        d,
+        'purchase',
+        supplier,
+        items.map((item) => ({
+          productId: item.productId,
+          name: item.name,
+          qty: item.suggestedQty,
+          rate: item.unitCost,
+          gstRate: item.gstRate ?? 0,
+          unitCost: item.unitCost,
+        })),
+        `AI operator purchase order. ${operation.payload.narrative ?? ''}`.trim(),
+      );
+      operation.preparedDocs = [{
+        kind: 'purchase_order',
+        id: doc.id,
+        label: `Purchase order ${doc.invoice_number}`,
+        number: doc.invoice_number,
+        amount: doc.total,
+        body: draftText,
+        meta: { supplier: supplier.name },
+      }];
+    } else {
+      operation.preparedDocs = [{
+        kind: 'purchase_order',
+        label: 'Draft purchase order (supplier not set)',
+        number: null,
+        amount: round2(operation.payload.totalCost ?? 0),
+        body: draftText,
+      }];
+    }
+  }
+
+  if (operation.kind === 'payment_followups') {
+    operation.preparedDocs = (operation.payload.clients ?? []).map((client: any) => ({
+      kind: 'message',
+      id: client.contactId,
+      label: `Follow-up for ${client.name}`,
+      amount: client.outstanding,
+      body: client.message,
+      phone: client.phone,
+      href: client.phone ? `https://wa.me/${String(client.phone).replace(/\D/g, '')}?text=${encodeURIComponent(client.message)}` : null,
+      meta: { overdueDays: client.overdueDays, invoices: client.invoices },
+    }));
+  }
+
+  if (operation.kind === 'replenishment_invoices') {
+    operation.preparedDocs = [];
+    for (const client of (operation.payload.clients ?? []) as any[]) {
+      const contact = d.contacts.find((item) => item.id === client.contactId);
+      if (!contact || !client.items?.length) continue;
+      const doc = guestCreateDraftDoc(
+        d,
+        'sale',
+        contact,
+        client.items.map((item: any) => {
+          const product = d.products.find((value) => value.id === item.productId);
+          return {
+            productId: item.productId,
+            name: item.name,
+            qty: item.qty,
+            rate: item.rate,
+            gstRate: item.gstRate ?? 0,
+            unitCost: product?.avg_cost ?? 0,
+          };
+        }),
+        `AI operator draft replenishment invoice. ${client.rationale}`,
+      );
+      operation.preparedDocs.push({
+        kind: 'draft_invoice',
+        id: doc.id,
+        label: `Draft invoice for ${contact.name}`,
+        number: doc.invoice_number,
+        amount: doc.total,
+        meta: { rationale: client.rationale, items: client.items },
+      });
+    }
+  }
+
+  operation.status = 'approved';
+  operation.approvedAt = new Date().toISOString();
+  return operation;
+}
+
+function guestDayReport(date: string) {
+  const d = db();
+  const yesterday = (() => {
+    const value = new Date(`${date}T00:00:00`);
+    value.setDate(value.getDate() - 1);
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+  })();
+  const todaySales = d.docs.filter((doc) => doc.type === 'sale' && doc.date === date && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const yesterdaySales = d.docs.filter((doc) => doc.type === 'sale' && doc.date === yesterday && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const expenses = d.expenses.filter((expense) => expense.expense_date === date);
+  const sales = round2(todaySales.reduce((sum, doc) => sum + doc.taxable_total, 0));
+  const cogs = round2(todaySales.reduce((sum, doc) => sum + doc.items.reduce((lineSum, item) => lineSum + item.qty * item.unit_cost, 0), 0));
+  const expenseTotal = round2(expenses.reduce((sum, expense) => sum + expense.amount, 0));
+  const netProfit = round2(sales - cogs - expenseTotal);
+  const collected = round2(todaySales.reduce((sum, doc) => sum + doc.amount_paid, 0));
+  const yesterdayRevenue = round2(yesterdaySales.reduce((sum, doc) => sum + doc.taxable_total, 0));
+  const salesChangePct = yesterdayRevenue > 0 ? round2(((sales - yesterdayRevenue) / yesterdayRevenue) * 100) : null;
+  const openSales = d.docs.filter((doc) => doc.type === 'sale' && doc.balance > 0.01 && doc.status !== 'draft' && doc.status !== 'cancelled');
+  const totalReceivables = round2(openSales.reduce((sum, doc) => sum + doc.balance, 0));
+  const overdueReceivables = round2(openSales.filter((doc) => doc.due_date < date).reduce((sum, doc) => sum + doc.balance, 0));
+  const lowStockCount = d.products.filter((product) => product.current_stock <= product.min_stock_alert).length;
+  const operations = d.operations.filter((operation) => operation.id.includes(date));
+  const approved = operations.filter((operation) => operation.status === 'approved');
+  const rejected = operations.filter((operation) => operation.status === 'rejected');
+  const pending = operations.filter((operation) => operation.status === 'pending');
+  const preparedDocs = approved.flatMap((operation) => operation.preparedDocs);
+
+  const products = new Map<string, { name: string; units: number; revenue: number }>();
+  for (const doc of todaySales) for (const item of doc.items) {
+    const entry = products.get(item.product_name) ?? { name: item.product_name, units: 0, revenue: 0 };
+    entry.units += item.qty;
+    entry.revenue += item.taxable_value;
+    products.set(item.product_name, entry);
+  }
+  const topProducts = [...products.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 4).map((item) => ({
+    name: item.name, units: round2(item.units), revenue: round2(item.revenue),
+  }));
+  const clients = new Map<string, { name: string; amount: number }>();
+  for (const doc of todaySales) {
+    const entry = clients.get(doc.contact_name) ?? { name: doc.contact_name, amount: 0 };
+    entry.amount += doc.taxable_total;
+    clients.set(doc.contact_name, entry);
+  }
+  const topClients = [...clients.values()].sort((a, b) => b.amount - a.amount).slice(0, 3).map((client) => ({
+    name: client.name, amount: round2(client.amount),
+  }));
+
+  const headline = sales > 0 ? `${inr(sales)} billed, ${inr(netProfit)} net profit` : 'A quiet sales day — collections and preparation still moved forward';
+  const summary = sales > 0
+    ? `Today closed with ${inr(sales)} in net sales across ${todaySales.length} invoice${todaySales.length === 1 ? '' : 's'}. After ${inr(expenseTotal)} in operating expenses, net profit was ${inr(netProfit)}. ${collected > 0 ? `${inr(collected)} was collected.` : 'No payments were recorded.'}`
+    : `No sales were billed today. ${collected > 0 ? `${inr(collected)} was collected and ` : ''}${inr(expenseTotal)} was spent on operating expenses. The approval queue is ready for tomorrow.`;
+
+  const highlights = [
+    topProducts[0] ? `${topProducts[0].name} was the top seller at ${inr(topProducts[0].revenue)}.` : '',
+    topClients[0] ? `${topClients[0].name} was the largest client today.` : '',
+    approved.length ? `${approved.length} AI operation${approved.length === 1 ? '' : 's'} approved and ${preparedDocs.length} document${preparedDocs.length === 1 ? '' : 's'} prepared.` : '',
+    salesChangePct !== null ? `Sales were ${Math.abs(salesChangePct)}% ${salesChangePct >= 0 ? 'higher' : 'lower'} than yesterday.` : '',
+  ].filter(Boolean);
+  if (!highlights.length) highlights.push('No sales or approvals today. Tomorrow’s briefing will prioritise demand and collections.');
+
+  const tomorrow = [
+    pending.length ? `Approve ${pending.length} pending AI action${pending.length === 1 ? '' : 's'}.` : '',
+    overdueReceivables > 0 ? `Collect ${inr(overdueReceivables)} in overdue receivables.` : '',
+    lowStockCount > 0 ? `Replenish ${lowStockCount} low-stock product${lowStockCount === 1 ? '' : 's'}.` : '',
+  ].filter(Boolean);
+  if (!tomorrow.length) tomorrow.push('Keep monitoring demand and review tomorrow’s morning briefing.');
+
+  return {
+    date,
+    generatedAt: new Date().toISOString(),
+    headline,
+    summary,
+    metrics: {
+      sales,
+      cogs,
+      expenses: expenseTotal,
+      netProfit,
+      collected,
+      invoices: todaySales.length,
+      unitsSold: round2(todaySales.reduce((sum, doc) => sum + doc.items.reduce((lineSum, item) => lineSum + item.qty, 0), 0)),
+      salesChangePct,
+      totalReceivables,
+      overdueReceivables,
+      lowStockCount,
+    },
+    topProducts,
+    topClients,
+    operations: {
+      approved: approved.length,
+      rejected: rejected.length,
+      pending: pending.length,
+      preparedDocs: preparedDocs.length,
+    },
+    highlights: highlights.slice(0, 5),
+    tomorrow: tomorrow.slice(0, 4),
+    preparedDocs,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -1095,6 +1723,25 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
       allocated += 1;
     }
     return json({ applied: round2(b.amount) - remaining, allocated, capped: remaining > 0 }).json() as Promise<T>;
+  }
+
+  if (path === '/ai/operator' && method === 'GET') {
+    return json(guestOperatorSnapshot()).json() as Promise<T>;
+  }
+  const operatorAction = path.match(/^\/ai\/operator\/actions\/([^/]+)\/(approve|reject)$/);
+  if (operatorAction && method === 'POST') {
+    if (operatorAction[2] === 'reject') {
+      const operation = d.operations.find((item) => item.id === operatorAction[1]);
+      if (!operation) throw new Error('AI action not found');
+      if (operation.status !== 'pending') throw new Error('This action has already been handled');
+      operation.status = 'rejected';
+      return json({ ok: true, snapshot: guestOperatorSnapshot() }).json() as Promise<T>;
+    }
+    const operation = guestApproveOperation(d, operatorAction[1]);
+    return json({ ok: true, preparedDocs: operation.preparedDocs, snapshot: guestOperatorSnapshot() }).json() as Promise<T>;
+  }
+  if (path === '/ai/operator/report' && method === 'GET') {
+    return json(guestDayReport(q.get('date') ?? isoDaysAgo(0))).json() as Promise<T>;
   }
 
   if (path.startsWith('/ai')) {

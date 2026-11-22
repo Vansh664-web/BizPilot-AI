@@ -22,7 +22,7 @@ export function Brand({
       </span>
       <span className={cn('min-w-0 leading-tight', compact && 'hidden')}>
         <span className="block truncate text-sm font-semibold tracking-tight">{APP.name}</span>
-        <span className="block truncate text-[10.5px] text-muted-foreground">Business OS for Indian trade</span>
+        <span className="hidden truncate text-[10.5px] text-muted-foreground sm:block">Business OS for Indian trade</span>
       </span>
     </Link>
   );

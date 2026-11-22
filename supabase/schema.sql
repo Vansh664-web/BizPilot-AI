@@ -1793,3 +1793,40 @@ select
   pi.landed_unit_cost as cost_price_at_time,
   pi.line_total as total_price
 from public.purchase_items pi;
+
+-- ============================================================================
+-- 14. AI Operator — daily briefing, approvals and prepared documents
+--     One operation per kind per business per day. The API (service role)
+--     writes these after verifying business membership and owner/admin role.
+-- ============================================================================
+
+create table if not exists public.ai_operations (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  operation_date date not null default current_date,
+  kind text not null check (kind in ('restock_purchase', 'payment_followups', 'replenishment_invoices')),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  priority text not null default 'medium' check (priority in ('critical', 'high', 'medium', 'low')),
+  title text not null,
+  summary text not null,
+  reason text not null default '',
+  impact_amount numeric(14, 2) not null default 0,
+  confidence integer not null default 80 check (confidence between 0 and 100),
+  payload jsonb not null default '{}'::jsonb,
+  prepared_docs jsonb not null default '[]'::jsonb,
+  approved_by uuid references auth.users (id) on delete set null,
+  approved_at timestamptz,
+  rejected_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (business_id, operation_date, kind)
+);
+
+create index if not exists ai_operations_business_day_idx
+  on public.ai_operations (business_id, operation_date desc, created_at desc);
+
+alter table public.ai_operations enable row level security;
+
+drop policy if exists ai_operations_select on public.ai_operations;
+create policy ai_operations_select on public.ai_operations
+  for select to authenticated using (public.is_business_member(business_id));

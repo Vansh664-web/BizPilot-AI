@@ -53,7 +53,7 @@ server secrets.
 
 ## 2. Database migration
 
-`supabase/schema.sql` is the source of truth: 16 tables, RLS policies, views, triggers,
+`supabase/schema.sql` is the source of truth: 17 tables, RLS policies, views, triggers,
 document numbering and storage buckets. It is idempotent.
 
 **Fresh project — paste into the Supabase SQL editor, or run:**
@@ -182,6 +182,7 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
 | `/app/clients` | 360° client CRM, health/churn summary, payment ledger |
 | `/app/finance` | Expenses and P&L |
 | `/app/ocr` | Gemini + Tesseract bill extraction |
+| `/app/operator` | AI Operator: daily briefing, approvals, prepared POs/invoices/follow-ups, EOD report |
 | `/app/ai-assistant` | RAG-grounded chat and what-if simulator |
 | `/app/automations` | Payment reminders, restock PO drafts, CEO digest, simulator |
 | `/app/reports` | P&L, sales register, inventory valuation, ageing, Excel/PDF |
@@ -204,13 +205,32 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
 - **Automations:** `/api/automations/reminders`, `/restock` and `/digest` power the four
   workflows on `/app/automations`.
 
-## 8. Status
+## 8. AI Operator (Phase 12)
+
+The AI Operator turns the dashboard into an operating loop instead of a report:
+
+1. **Morning briefing** — today’s sales, profit, overdue receivables, low stock and health score.
+2. **Detect and decide** — low-stock items get demand-based purchase quantities; overdue clients
+   get personalised follow-ups; repeat customers whose reorder window has arrived get draft GST
+   invoices. Each suggestion is persisted per business per day in `ai_operations`.
+3. **Owner approval** — `POST /api/ai/operator/actions/:id/approve` is owner/admin only. Approving
+   creates a draft purchase order, draft invoices, or ready-to-send WhatsApp messages.
+4. **Close of day** — `GET /api/ai/operator/report` returns sales, COGS, expenses, net profit,
+   collections, top products/clients, approvals and tomorrow’s focus list.
+
+The full experience lives at `/app/operator`; the dashboard shows the live briefing and approval
+queue. Guest preview mode has an equivalent in-memory engine, so the deployed Vercel demo works
+without server keys.
+
+## 9. Status
 
 - [x] **Phases 0–9** — scaffold, auth, inventory, transactions, finance, CRM, AI, reports/exports
 - [x] **Phase 10** — security/isolation audit, loading & empty states, 375 px pass, rounding,
   deployment config, documentation
 - [x] **Phase 11** — executive design system, dashboard widgets, 360° CRM, pgvector RAG and
   AI automation suite
+- [x] **Phase 12** — AI Operator: briefing, low-stock/dues detection, purchase and invoice
+  preparation, owner approvals, follow-ups and end-of-day report
 - [ ] **Live Supabase verification** — add real keys and apply both `supabase/schema.sql` and
   `supabase/rag_migration.sql`
 

@@ -19,6 +19,7 @@ const ClientsPage = lazy(() => import('@/pages/clients').then((m) => ({ default:
 const AutomationsPage = lazy(() => import('@/pages/automations').then((m) => ({ default: m.AutomationsPage })));
 const OcrPage = lazy(() => import('@/pages/ocr').then((m) => ({ default: m.OcrPage })));
 const AiAssistantPage = lazy(() => import('@/pages/ai-assistant').then((m) => ({ default: m.AiAssistantPage })));
+const OperatorPage = lazy(() => import('@/pages/operator').then((m) => ({ default: m.OperatorPage })));
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
 const ModulePlaceholder = lazy(() => import('@/pages/module-placeholder').then((m) => ({ default: m.ModulePlaceholder })));
 const NotFoundPage = lazy(() => import('@/pages/not-found').then((m) => ({ default: m.NotFoundPage })));
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="crm" element={<Navigate to="/app/clients" replace />} />
               <Route path="ocr" element={<OcrPage />} />
               <Route path="automations" element={<AutomationsPage />} />
+              <Route path="operator" element={<OperatorPage />} />
               <Route path="ai-assistant" element={<AiAssistantPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="settings" element={<ModulePlaceholder moduleKey="settings" />} />

@@ -43,7 +43,7 @@ const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     parameters: {
       type: Type.OBJECT,
       properties: {
-        route: { type: Type.STRING, description: 'Target route', enum: ['/app/dashboard', '/app/inventory', '/app/clients', '/app/transactions', '/app/expenses', '/app/reports', '/app/automations'] },
+        route: { type: Type.STRING, description: 'Target route', enum: ['/app/dashboard', '/app/inventory', '/app/clients', '/app/transactions', '/app/expenses', '/app/reports', '/app/automations', '/app/operator'] },
         filters: {
           type: Type.OBJECT,
           description: 'Optional filters to apply',

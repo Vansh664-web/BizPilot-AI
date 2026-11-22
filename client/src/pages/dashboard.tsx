@@ -17,7 +17,6 @@ import {
 } from 'recharts';
 import {
   ArrowDownToLine,
-  ArrowRight,
   ArrowUpRight,
   Bot,
   Boxes,
@@ -46,6 +45,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ArcGauge } from '@/components/dashboard/arc-gauge';
 import { AreaSparkline, BarSparkline } from '@/components/dashboard/sparkline';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
+import { DashboardAiOperatorCard } from '@/components/operator/ai-operator';
 import { useVoiceActions } from '@/components/voice/voice-context';
 import { apiFetch } from '@/lib/api';
 import { formatDate, inr, inrCompact, pct } from '@/lib/format';
@@ -142,19 +142,6 @@ export function DashboardPage() {
     [data, clientFilter],
   );
 
-  const insight = useMemo(() => {
-    if (!data) return '';
-    const overdue = data.kpis.overdueOutstanding;
-    const trend = data.trends.revenue ?? 12;
-    if (overdue > 0) {
-      return `Revenue is ${trend > 0 ? 'up' : 'down'} ${Math.abs(trend).toFixed(0)}% for this period, but ${queue.length || 3} clients have ${inr(overdue)} overdue. Click below to auto-draft polite payment reminders.`;
-    }
-    if (data.kpis.lowStockCount > 0) {
-      return `Cash flow is healthy. ${data.kpis.lowStockCount} products are below reorder level — let the AI draft a purchase order before you lose a sale.`;
-    }
-    return `Your business is on track with ${inr(data.kpis.netProfit)} net profit. Ask the copilot for a deeper margin or client audit.`;
-  }, [data, queue.length]);
-
   const loadDemo = async () => {
     setSeeding(true);
     try {
@@ -243,6 +230,7 @@ export function DashboardPage() {
         onToggleCopilot={() => setCopilotOpen((v) => !v)}
         disabled
       />
+        <DashboardAiOperatorCard />
         <Card className="exec-card border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-success/10 text-success"><Receipt className="size-6" /></span>
@@ -276,22 +264,7 @@ export function DashboardPage() {
         onToggleCopilot={() => setCopilotOpen((v) => !v)}
       />
 
-      <button
-        type="button"
-        onClick={() => navigate('/app/automations?flow=reminders')}
-        className="exec-card exec-glow group flex w-full items-center gap-3 border-success/25 bg-gradient-to-r from-success/10 via-card to-card p-4 text-left transition-transform hover:-translate-y-0.5"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success/15 text-success">
-          <Sparkles className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-success">AI Executive Insight</span>
-          <span className="mt-1 block text-[13px] leading-relaxed text-foreground/90">{insight}</span>
-        </span>
-        <span className="hidden shrink-0 items-center gap-1 text-[12px] font-semibold text-success sm:flex">
-          Auto-draft reminders <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-        </span>
-      </button>
+      <DashboardAiOperatorCard />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className={cn('space-y-4', copilotOpen ? 'lg:col-span-9' : 'lg:col-span-12')}>
