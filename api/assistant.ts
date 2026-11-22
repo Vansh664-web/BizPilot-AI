@@ -7,26 +7,37 @@
 
 import { assistantRequestSchema, generalAssistantFallback, runAssistant } from '../server/src/services/generalAssistant';
 
-async function parseBody(req: Request): Promise<{ ok: true; data: { message: string; history: Array<{ role: 'user' | 'assistant'; content: string }>; businessContext?: unknown } } | { ok: false }> {
-  const ct = req.headers.get('content-type') ?? '';
-  let raw: unknown = null;
-  if (ct.includes('application/json')) {
-    try {
-      raw = await req.json();
-    } catch {
-      raw = null;
-    }
-  }
-  const parsed = assistantRequestSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false };
-  return { ok: true, data: parsed.data };
-}
+export default async function assistantHandler(
+  req: { method?: string; headers?: Record<string, string | string[] | undefined>; on: (event: string, listener: () => void) => void },
+  res: {
+    statusCode?: number;
+    setHeader: (name: string, value: string) => void;
+    end: (body?: string) => void;
+    json?: (data: unknown) => void;
+    send?: (data: unknown) => void;
+  },
+) {
+  const send = (status: number, data: unknown) => {
+    res.statusCode = status;
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify(data));
+  };
 
-export default async function assistantHandler(req: Request): Promise<Response> {
   try {
-    const parsed = await parseBody(req);
-    if (!parsed.ok) {
-      return Response.json({ error: 'Invalid request body.' }, { status: 400 });
+    if (req.method !== 'POST') {
+      send(405, { error: 'Method not allowed.' });
+      return;
+    }
+
+    const chunks: Buffer[] = [];
+    for await (const chunk of req as unknown as AsyncIterable<Buffer>) {
+      chunks.push(chunk);
+    }
+    const raw = Buffer.concat(chunks).toString('utf8');
+    const parsed = assistantRequestSchema.safeParse(raw ? JSON.parse(raw) : null);
+    if (!parsed.success) {
+      send(400, { error: 'Invalid request body.' });
+      return;
     }
 
     const result = await runAssistant({
@@ -35,13 +46,8 @@ export default async function assistantHandler(req: Request): Promise<Response> 
       businessContext: parsed.data.businessContext,
     });
 
-    if (!result.answer) {
-      const fallback = generalAssistantFallback({ message: parsed.data.message, history: parsed.data.history, businessContext: parsed.data.businessContext });
-      return Response.json(fallback);
-    }
-
-    return Response.json(result);
+    send(result.answer ? 200 : 200, result.answer ? result : generalAssistantFallback({ message: parsed.data.message, history: parsed.data.history, businessContext: parsed.data.businessContext }));
   } catch {
-    return Response.json({ answer: 'I could not reach AI services right now. Please try again later.' });
+    send(500, { answer: 'I could not reach AI services right now. Please try again later.' });
   }
 }
