@@ -1,10 +1,10 @@
-import { Bell, ChevronRight, Menu } from 'lucide-react';
+import { ChevronRight, Menu } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { BusinessSwitcher } from '@/components/layout/business-switcher';
 import { NewTransactionMenu } from '@/components/layout/new-transaction-menu';
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { UserMenu } from '@/components/layout/user-menu';
 import { Button } from '@/components/ui/button';
-import { toast } from '@/components/ui/sonner';
 import { APP } from '@/lib/app-config';
 import { findNavGroup, findNavItem } from '@/lib/navigation';
 
@@ -34,19 +34,9 @@ export function Header({ onOpenNav }: { onOpenNav: () => void }) {
       <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
         <BusinessSwitcher />
         <NewTransactionMenu />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="hidden size-9 sm:inline-flex"
-          aria-label="Notifications"
-          onClick={() =>
-            toast.info('No notifications yet', {
-              description: 'Stock alerts and overdue reminders will appear here.',
-            })
-          }
-        >
-          <Bell className="size-[18px]" />
-        </Button>
+        <div className="hidden sm:inline-flex">
+          <NotificationBell className="size-9" iconClassName="size-[18px]" />
+        </div>
         <UserMenu />
       </div>
     </header>

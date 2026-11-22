@@ -1506,6 +1506,18 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
     return json({ id: getGuestBusiness().id, name: getGuestBusiness().name, businessType: getGuestBusiness().business_type }).json() as Promise<T>;
   }
   if (path.startsWith('/dashboard')) return json(dashboardPayload(q.get('range') ?? 'month')).json() as Promise<T>;
+  if (path === '/notifications') {
+    const dash = dashboardPayload('month');
+    const rows = (dash.recentActivity ?? []).filter((r) => r.status === 'overdue');
+    const items = rows.map((r) => ({
+      id: `overdue-${r.id}`,
+      type: 'overdue' as const,
+      title: `Overdue invoice ${r.reference}`,
+      body: `${r.party} · ₹${Number(r.amount ?? 0).toLocaleString('en-IN')}`,
+      href: '/app/transactions',
+    }));
+    return json({ items, unread: items.length }).json() as Promise<T>;
+  }
   if (path === '/demo/status') return json({ hasData: true }).json() as Promise<T>;
   if (path === '/demo/data') return json({ seeded: false, invoices: d.docs.length }).json() as Promise<T>;
 

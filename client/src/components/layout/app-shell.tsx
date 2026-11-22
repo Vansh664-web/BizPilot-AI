@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Menu, MoreHorizontal, ShieldCheck } from 'lucide-react';
+import { Menu, MoreHorizontal, ShieldCheck } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { BusinessSwitcher } from '@/components/layout/business-switcher';
 import { CommandMenu } from '@/components/layout/command-menu';
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { UserMenu } from '@/components/layout/user-menu';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { toast } from '@/components/ui/sonner';
 import { MORE_NAV, PILL_NAV, SETTINGS_ITEM } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
@@ -102,16 +102,7 @@ export function AppShell() {
               <span className="sr-only">Search</span>
               <svg viewBox="0 0 24 24" className="size-[17px]" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative size-9 rounded-full"
-              aria-label="Notifications"
-              onClick={() => toast.info('3 items need attention', { description: 'Overdue invoices and low-stock products.' })}
-            >
-              <Bell className="size-[17px]" />
-              <span className="absolute right-1.5 top-1.5 grid size-3.5 place-items-center rounded-full bg-destructive text-[8px] font-bold text-destructive-foreground">3</span>
-            </Button>
+            <NotificationBell className="size-9 rounded-full" iconClassName="size-[17px]" />
             <ThemeToggle />
             <div className="hidden sm:block"><BusinessSwitcher /></div>
             <UserMenu />

@@ -23,6 +23,7 @@ import { aiOperatorRouter } from './routes/aiOperator';
 import { voiceAgentRouter } from './routes/voiceAgent';
 import { reportsRouter } from './routes/reports';
 import { automationsRouter } from './routes/automations';
+import { notificationsRouter } from './routes/notifications';
 
 const app = express();
 
@@ -85,6 +86,7 @@ app.use('/api/ai', aiOperatorRouter);
 app.use('/api/ai', voiceAgentRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/automations', automationsRouter);
+app.use('/api', notificationsRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/stock-movements', stockMovementsRouter);
 

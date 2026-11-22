@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   DropdownMenu,
@@ -116,6 +117,7 @@ export function DashboardPage() {
   const [clientFilter, setClientFilter] = useState('all');
   const [chartMode, setChartMode] = useState<'finance' | 'demand'>('finance');
   const [selected, setSelected] = useState<string[]>([]);
+  const [detail, setDetail] = useState<NonNullable<DashboardData['recentActivity']>[number] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -257,6 +259,7 @@ export function DashboardPage() {
   }
 
   return (
+    <>
     <div className="space-y-5">
       <PageIntro
         range={range}
@@ -294,6 +297,20 @@ export function DashboardPage() {
               rows={activity}
               selected={selected}
               onToggle={(id) => setSelected((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])}
+              onToggleAll={() => setSelected((prev) => prev.length === activity.length ? [] : activity.map((r) => r.id))}
+              onView={setDetail}
+              onShare={(row) => {
+                const link = `${window.location.origin}/app/transactions?tx=${row.id}`;
+                void navigator.clipboard?.writeText(link).then(
+                  () => toast.success('Invoice link copied', { description: row.reference }),
+                  () => toast.info('Open Transactions to send this invoice', { description: row.reference }),
+                );
+              }}
+              onRestock={(row) => {
+                toast.info('Open Inventory to adjust stock', { description: `${row.reference} · ${row.party}` });
+                navigate('/app/inventory');
+              }}
+              onViewAll={() => navigate('/app/transactions')}
             />
             <ReceivablesQueue
               rows={queue}
@@ -311,6 +328,24 @@ export function DashboardPage() {
         )}
       </div>
     </div>
+
+    <Dialog open={Boolean(detail)} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{detail?.reference}</DialogTitle>
+          <DialogDescription>{detail?.type === 'sale' ? 'Sales invoice' : 'Purchase bill'} details</DialogDescription>
+        </DialogHeader>
+        {detail && (
+          <div className="space-y-2 text-[12px]">
+            <div className="flex justify-between"><span className="text-muted-foreground">Party</span><span className="font-medium">{detail.party}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Date</span><span>{formatDate(detail.date)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Amount</span><span className="num font-semibold">{inr(detail.amount)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Status</span><span className="capitalize">{detail.status}</span></div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
@@ -632,12 +667,19 @@ function CategoryClients({ data, className }: { data: DashboardData; className?:
   );
 }
 
+type ActivityRow = NonNullable<DashboardData['recentActivity']>[number];
+
 function RecentActivity({
-  rows, selected, onToggle,
+  rows, selected, onToggle, onToggleAll, onView, onShare, onRestock, onViewAll,
 }: {
-  rows: NonNullable<DashboardData['recentActivity']>;
+  rows: ActivityRow[];
   selected: string[];
   onToggle: (id: string) => void;
+  onToggleAll: () => void;
+  onView: (row: ActivityRow) => void;
+  onShare: (row: ActivityRow) => void;
+  onRestock: (row: ActivityRow) => void;
+  onViewAll: () => void;
 }) {
   const allSelected = rows.length > 0 && selected.length === rows.length;
   return (
@@ -647,7 +689,7 @@ function RecentActivity({
           <CardTitle className="text-[14px]">Recent Stock & Order Activity</CardTitle>
           <p className="mt-0.5 text-[11px] text-muted-foreground">Latest invoices and purchase bills</p>
         </div>
-        <Button variant="ghost" size="sm" className="text-[11px]" onClick={() => undefined}>
+        <Button variant="ghost" size="sm" className="text-[11px]" onClick={onViewAll}>
           View all <ArrowUpRight className="size-3.5" />
         </Button>
       </CardHeader>
@@ -656,7 +698,7 @@ function RecentActivity({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-8"><input type="checkbox" checked={allSelected} onChange={() => undefined} aria-label="Select all" /></TableHead>
+                <TableHead className="w-8"><input type="checkbox" checked={allSelected} onChange={onToggleAll} aria-label="Select all" /></TableHead>
                 <TableHead>Product / Client</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
@@ -693,10 +735,9 @@ function RecentActivity({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <DropdownMenuItem>View details</DropdownMenuItem>
-                        <DropdownMenuItem>Send invoice</DropdownMenuItem>
-                        <DropdownMenuItem>Restock</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onView(r)}>View details</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onShare(r)}>Send invoice</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onRestock(r)}>Restock</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
