@@ -2,6 +2,24 @@ import { guestFetch, isGuestSession } from './dev-guest';
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 
+export interface AssistantChatResult {
+  answer: string;
+  sources?: Array<{
+    entity_type?: string;
+    entity_id?: string;
+    label?: string;
+    similarity?: number;
+  }>;
+  usedRag?: boolean;
+  toolsUsed?: string[];
+  model?: string;
+}
+
+export interface AssistantHistoryItem {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -71,4 +89,35 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   return payload as T;
+}
+
+/**
+ * Real, general-purpose assistant call. This bypasses guest mode so the live
+ * demo uses the deployed Vercel function instead of the in-memory preview.
+ */
+export async function askAssistant(payload: {
+  message: string;
+  history?: AssistantHistoryItem[];
+  businessContext?: unknown;
+}): Promise<AssistantChatResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/api/assistant`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: payload.message,
+        history: payload.history,
+        businessContext: payload.businessContext,
+      }),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the AI assistant.');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(response.status, 'ASSISTANT_ERROR', `Assistant request failed with status ${response.status}.`);
+  }
+
+  return (await response.json()) as AssistantChatResult;
 }

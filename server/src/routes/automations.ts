@@ -19,7 +19,7 @@ function ai(): GoogleGenAI {
 
 async function ask(prompt: string, system: string): Promise<string> {
   const result = await ai().models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: env.GEMINI_MODEL,
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     config: { systemInstruction: system, temperature: 0.3, maxOutputTokens: 3000 },
   });

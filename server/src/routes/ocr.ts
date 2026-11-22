@@ -185,7 +185,7 @@ Extract:
 Rules: numbers without commas or currency symbols, decimal point only. unit must be one of pcs, kg, meters, rolls, boxes, units.`;
 
     const result = await ai.models.generateContent({
-      model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model: env.GEMINI_MODEL,
       contents: [
         {
           role: 'user',

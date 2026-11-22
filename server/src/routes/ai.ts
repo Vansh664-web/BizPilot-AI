@@ -14,6 +14,7 @@ import { fetchAllRows } from '../lib/paginate';
 import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
+import { runAssistant, type GeneralAssistantRequest } from '../services/generalAssistant';
 
 const chatSchema = z.object({
   message: z.string().trim().min(1).max(4000),
@@ -414,36 +415,17 @@ aiRouter.post('/chat', requireAuth, requireBusiness, validateBody(chatSchema), a
 
     // 2. Real-time SQL aggregates (always available, never invented).
     const snapshot = await buildBusinessContext(admin, ctx.businessId);
-    const ragInstruction = `${SYSTEM_PROMPT}
+    const businessContext = retrievedContext
+      ? { liveSnapshot: snapshot, retrievedDocuments: retrievedContext }
+      : { liveSnapshot: snapshot };
 
-You are also given RETRIEVED BUSINESS DOCUMENTS with source labels like [Client: Sharma Traders] or [Invoice #1042].
-- For business-specific questions, prefer these documents and the live snapshot. Cite source labels inline when used, e.g. "… [Invoice #1042]".
-- Never invent an invoice number, client name, or business amount. If a business number is not in context, say so.
-- For general/real-world questions, answer helpfully using your knowledge even if business documents are irrelevant.`;
-
-    const result = await client().models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [{
-            text: `${req.body.message}
-
-RETRIEVED DOCUMENTS (RAG):
-${retrievedContext}
-
-LIVE FINANCIAL SNAPSHOT (JSON):
-${JSON.stringify(snapshot)}`,
-          }],
-        },
-      ],
-      config: {
-        systemInstruction: ragInstruction,
-        temperature: 0.3,
-        maxOutputTokens: 2048,
-      },
+    const result = await runAssistant({
+      message: req.body.message,
+      businessContext,
+      apiKey: env.GEMINI_API_KEY,
+      model: env.GEMINI_MODEL,
     });
-    const answer = (result.text ?? '').trim() || 'I could not produce an answer. Try rephrasing.';
+    const answer = result.answer || 'I could not produce an answer. Try rephrasing.';
     await admin.from('ai_chat_history').insert({
       business_id: ctx.businessId,
       user_id: ctx.userId,
@@ -472,7 +454,7 @@ aiRouter.post('/what-if', requireAuth, requireBusiness, validateBody(simulateSch
     const admin = requireAdminClient();
     const snapshot = await buildBusinessContext(admin, ctx.businessId);
     const result = await client().models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: env.GEMINI_MODEL,
       contents: [
         {
           role: 'user',

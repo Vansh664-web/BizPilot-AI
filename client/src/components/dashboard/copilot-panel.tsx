@@ -23,9 +23,10 @@ interface ChatMessage {
 }
 
 const PROMPTS = [
+  'What is the weather in Delhi?',
+  'Hello — what can you do?',
   'Where are we losing margin this month?',
   'Which clients need a reminder today?',
-  'What should I restock first?',
 ];
 
 export function CopilotPanel({ onClose }: { onClose: () => void }) {
@@ -80,7 +81,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-semibold">BizPilot Copilot</p>
-          <p className="text-[10.5px] text-muted-foreground">Grounded in your live business data</p>
+          <p className="text-[10.5px] text-muted-foreground">Business answers + weather, coding, advice &amp; more</p>
         </div>
         <Button variant="ghost" size="icon" className="size-8 rounded-full" onClick={onClose} aria-label="Collapse copilot">
           <PanelRightClose className="size-4" />
@@ -117,7 +118,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
           <div className="rounded-xl border border-success/20 bg-success/5 p-3">
             <p className="text-[12px] font-semibold text-success">Good morning 👋</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
-              Ask me anything about profit, stock or clients. I only use your business data.
+              Ask me anything — business or general. I can help with your dashboards, weather, stock, dues, coding, writing and advice.
             </p>
           </div>
         )}
@@ -141,7 +142,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
         ))}
         {loading && (
           <p className="flex items-center gap-2 text-[11.5px] text-muted-foreground">
-            <span className="size-1.5 animate-pulse rounded-full bg-success" /> Reading your numbers…
+            <span className="size-1.5 animate-pulse rounded-full bg-success" /> Thinking…
           </p>
         )}
       </div>
@@ -166,7 +167,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask your business…"
+            placeholder="Ask anything…"
             className="h-8 border-0 bg-transparent px-2 text-[12px] shadow-none focus-visible:ring-0"
           />
           <Button type="submit" size="icon" className="size-8 shrink-0 rounded-lg" disabled={loading || !input.trim()}>

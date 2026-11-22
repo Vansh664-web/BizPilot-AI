@@ -186,7 +186,7 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
 | `/app/finance` | Expenses and P&L |
 | `/app/ocr` | Gemini + Tesseract bill extraction |
 | `/app/operator` | AI Operator: daily briefing, approvals, prepared POs/invoices/follow-ups, EOD report |
-| `/app/ai-assistant` | RAG-grounded chat and what-if simulator |
+| `/app/ai-assistant` | RAG-grounded chat, general assistant, and what-if simulator |
 | `/app/automations` | Payment reminders, restock PO drafts, CEO digest, simulator |
 | `/app/reports` | P&L, sales register, inventory valuation, ageing, Excel/PDF |
 
@@ -205,6 +205,10 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
   with `text-embedding-004`, auto-indexes writes, and `/api/ai/chat` combines the top 8 retrieved
   chunks with live SQL aggregates so answers cite sources like `[Client: Sharma Traders]`.
   Rebuild an index with `POST /api/ai/reindex`.
+- **AI Copilot:** the docked panel on the dashboard is a real, general-purpose assistant. It answers
+  general questions (weather, coding, math, writing, advice), uses Gemini server-side, and can
+  answer business questions from live data. Express exposes `POST /api/assistant`; Vercel demo mode
+  calls the same engine through `/api/assistant`.
 - **Automations:** `/api/automations/reminders`, `/restock` and `/digest` power the four
   workflows on `/app/automations`.
 
@@ -234,6 +238,8 @@ without server keys.
   AI automation suite
 - [x] **Phase 12** — AI Operator: briefing, low-stock/dues detection, purchase and invoice
   preparation, owner approvals, follow-ups and end-of-day report
+- [x] **Phase 13** — Real AI Copilot: general-purpose answers, weather/date tools, business context,
+  Vercel serverless assistant for guest mode
 - [ ] **Live Supabase verification** — add real keys and apply both `supabase/schema.sql` and
   `supabase/rag_migration.sql`
 

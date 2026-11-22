@@ -1827,6 +1827,9 @@ create index if not exists ai_operations_business_day_idx
 
 alter table public.ai_operations enable row level security;
 
+grant select, insert, update, delete on public.ai_operations to service_role;
+grant select on public.ai_operations to authenticated;
+
 drop policy if exists ai_operations_select on public.ai_operations;
 create policy ai_operations_select on public.ai_operations
   for select to authenticated using (public.is_business_member(business_id));

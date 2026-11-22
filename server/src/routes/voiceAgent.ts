@@ -505,7 +505,7 @@ Language mode: ${languageMode}.`;
 async function transcribeAudio(audioBase64: string, mimeType: string | undefined) {
   const ai = getClient();
   const result = await ai.models.generateContent({
-    model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+    model: env.GEMINI_MODEL,
     contents: [{ role: 'user', parts: [
       { inlineData: { data: audioBase64, mimeType: mimeType || 'audio/webm' } },
       { text: 'Transcribe this audio exactly. Return only the transcript text. It may be Hindi, English, or Hinglish.' },
@@ -546,7 +546,7 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
 
     for (let step = 0; step < 8; step++) {
       const result = await ai.models.generateContent({
-        model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        model: env.GEMINI_MODEL,
         contents,
         config: {
           systemInstruction: buildSystemPrompt(body.languageMode),

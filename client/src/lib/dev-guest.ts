@@ -1060,6 +1060,52 @@ function guestPrepared(operations: OperatorOperation[]) {
     }));
 }
 
+async function realAssistant(request: {
+  message: string;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  businessContext?: unknown;
+}): Promise<{ answer: string }> {
+  // In production this resolves to the Vercel serverless function; in dev to Express.
+  const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+  const res = await fetch(`${base}/api/assistant`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: request.message, history: request.history, businessContext: request.businessContext }),
+  });
+  if (!res.ok) throw new Error(`assistant_error_${res.status}`);
+  return (await res.json()) as { answer: string };
+}
+
+function guestAssistantContext(): Record<string, unknown> {
+  const snapshot = guestOperatorSnapshot();
+  const dash = dashboardPayload('month');
+  return {
+    business: { name: getGuestBusiness().name, businessType: getGuestBusiness().business_type, currency: 'INR', state: getGuestBusiness().state },
+    todayBriefing: snapshot.briefing,
+    dashboardKpis: dash.kpis,
+    lowStock: dash.alerts.lowStock,
+    overdue: dash.alerts.overdue,
+    topClients: dash.topClients.slice(0, 6),
+    monthly: dash.monthly.slice(-6),
+    recentActivity: dash.recentActivity.slice(0, 8),
+    recommendations: dash.recommendations,
+    approvals: snapshot.approvals.map((a) => ({ id: a.id, kind: a.kind, title: a.title, status: a.status, summary: a.summary, reason: a.reason })),
+    prepared: snapshot.prepared.map((p) => ({ actionTitle: p.actionTitle, kind: p.kind, artifacts: p.artifacts.slice(0, 3) })),
+  };
+}
+
+function localGeneralFallback(text: string, context: Record<string, unknown>): string {
+  const lower = text.toLowerCase();
+  const kpis = context.dashboardKpis as { revenue?: number; netProfit?: number; expenses?: number; marginPct?: number } | undefined;
+  if (/\b(hello|hi|hey|gm|good morning|good afternoon|good evening)\b/.test(lower)) {
+    return 'Hello! I’m BizPilot Copilot — your AI assistant inside BizPilot AI. Ask me anything, about your business or not.';
+  }
+  if (/\b(business|profit|revenue|sales|expense|stock|client|dues|overdue|margin)\b/.test(lower)) {
+    return `I can see your last month: **₹${inr(kpis?.revenue ?? 0)}** revenue, **₹${inr(kpis?.netProfit ?? 0)}** net profit. Ask again or connect your account for live details.`;
+  }
+  return `I couldn’t reach AI services right now. Please try again in a moment — I’m ready to answer anything else.`;
+}
+
 function guestOperatorSnapshot() {
   const d = db();
   const today = isoDaysAgo(0);
@@ -1771,8 +1817,19 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
     if (path === '/ai/chat' && method === 'POST') {
       const qText = String(b.message ?? '');
       d.chat.push({ id: uid('msg'), role: 'user', content: qText, created_at: new Date().toISOString() });
-      const dash = dashboardPayload('month');
-      const answer = `Guest preview answer for “${qText}”.\n\nThis demo business has **${inr(dash.kpis.revenue)}** revenue and **${inr(dash.kpis.netProfit)}** net profit this month. Add your Supabase keys to ask questions against real tenant data.`;
+      const context = guestAssistantContext();
+      const history = d.chat
+        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .slice(-12, -1)
+        .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+      let answer = '';
+      try {
+        const result = await realAssistant({ message: qText, history, businessContext: context });
+        answer = String(result.answer ?? '').trim();
+      } catch {
+        answer = '';
+      }
+      if (!answer) answer = localGeneralFallback(qText, context);
       d.chat.push({ id: uid('msg'), role: 'assistant', content: answer, created_at: new Date().toISOString() });
       return json({ answer }).json() as Promise<T>;
     }

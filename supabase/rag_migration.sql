@@ -41,6 +41,9 @@ create index if not exists business_embeddings_embedding_idx
 
 alter table public.business_embeddings enable row level security;
 
+grant select, insert, update, delete on public.business_embeddings to service_role;
+grant select, insert, update, delete on public.business_embeddings to authenticated;
+
 drop policy if exists business_embeddings_select on public.business_embeddings;
 create policy business_embeddings_select on public.business_embeddings
   for select to authenticated using (public.is_business_member(business_id));
