@@ -93,6 +93,52 @@ grant execute on function public.match_business_embeddings(vector, uuid, int, te
 grant execute on function public.match_business_embeddings(vector, uuid, int, text) to authenticated;
 
 comment on table public.business_embeddings is
-  'Tenant-scoped embeddings for BizPilot RAG. Written server-side with text-embedding-004.';
+  'Tenant-scoped embeddings for BizPilot RAG. Written server-side with Gemini embeddings.';
+
+-- Uploaded documents and their searchable chunks -----------------------------
+create table if not exists public.business_documents (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  name text not null,
+  mime_type text not null default 'text/plain',
+  size_bytes integer not null default 0,
+  extracted_text text not null default '',
+  status text not null default 'ready' check (status in ('processing', 'ready', 'failed')),
+  uploaded_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists business_documents_business_idx
+  on public.business_documents (business_id, created_at desc);
+
+create table if not exists public.document_chunks (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  document_id uuid not null references public.business_documents (id) on delete cascade,
+  chunk_index integer not null,
+  content text not null,
+  embedding vector(768),
+  created_at timestamptz not null default now(),
+  unique (document_id, chunk_index)
+);
+
+create index if not exists document_chunks_business_idx
+  on public.document_chunks (business_id, document_id);
+
+alter table public.business_documents enable row level security;
+alter table public.document_chunks enable row level security;
+
+grant select, insert, update, delete on public.business_documents to service_role;
+grant select, insert, update, delete on public.document_chunks to service_role;
+grant select on public.business_documents to authenticated;
+grant select on public.document_chunks to authenticated;
+
+drop policy if exists business_documents_select on public.business_documents;
+create policy business_documents_select on public.business_documents
+  for select to authenticated using (public.is_business_member(business_id));
+
+drop policy if exists document_chunks_select on public.document_chunks;
+create policy document_chunks_select on public.document_chunks
+  for select to authenticated using (public.is_business_member(business_id));
 
 reset search_path;

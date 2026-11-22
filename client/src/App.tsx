@@ -18,6 +18,7 @@ const FinancePage = lazy(() => import('@/pages/finance').then((m) => ({ default:
 const ClientsPage = lazy(() => import('@/pages/clients').then((m) => ({ default: m.ClientsPage })));
 const AutomationsPage = lazy(() => import('@/pages/automations').then((m) => ({ default: m.AutomationsPage })));
 const OcrPage = lazy(() => import('@/pages/ocr').then((m) => ({ default: m.OcrPage })));
+const DocumentsPage = lazy(() => import('@/pages/documents').then((m) => ({ default: m.DocumentsPage })));
 const AiAssistantPage = lazy(() => import('@/pages/ai-assistant').then((m) => ({ default: m.AiAssistantPage })));
 const OperatorPage = lazy(() => import('@/pages/operator').then((m) => ({ default: m.OperatorPage })));
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="clients" element={<ClientsPage />} />
               <Route path="crm" element={<Navigate to="/app/clients" replace />} />
               <Route path="ocr" element={<OcrPage />} />
+              <Route path="documents" element={<DocumentsPage />} />
               <Route path="automations" element={<AutomationsPage />} />
               <Route path="operator" element={<OperatorPage />} />
               <Route path="ai-assistant" element={<AiAssistantPage />} />

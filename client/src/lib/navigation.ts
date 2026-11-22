@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bot,
+  FileText,
   LayoutDashboard,
   Package,
   ScanText,
@@ -99,6 +100,13 @@ export const MORE_NAV: NavItem[] = [
     icon: ScanText,
     description: 'Scan a supplier bill into a purchase.',
     phase: 'Phase 7',
+  },
+  {
+    label: 'Documents',
+    href: '/app/documents',
+    icon: FileText,
+    description: 'Upload documents and make them searchable by AI.',
+    phase: 'Phase 11',
   },
 ];
 

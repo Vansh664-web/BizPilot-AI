@@ -1518,6 +1518,12 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
     }));
     return json({ items, unread: items.length }).json() as Promise<T>;
   }
+  if (path.startsWith('/documents')) {
+    if (method === 'GET' && path === '/documents') return json({ data: [] }).json() as Promise<T>;
+    if (method === 'POST') return json({ data: { id: uid('doc'), name: 'Document', status: 'ready', chunks: 1, indexed: 1 } }).json() as Promise<T>;
+    if (method === 'DELETE') return json({ ok: true }).json() as Promise<T>;
+    return json({ data: { id: path.split('/')[2], name: 'Document', chunks: [] } }).json() as Promise<T>;
+  }
   if (path === '/demo/status') return json({ hasData: true }).json() as Promise<T>;
   if (path === '/demo/data') return json({ seeded: false, invoices: d.docs.length }).json() as Promise<T>;
 
