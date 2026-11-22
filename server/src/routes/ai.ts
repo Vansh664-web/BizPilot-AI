@@ -132,10 +132,10 @@ async function buildBusinessContext(admin: ReturnType<typeof requireAdminClient>
     (from, to) =>
       admin
         .from('invoices')
-        .select('invoice_id, date, taxable_total, status')
+        .select('id, date, taxable_total, status')
         .eq('business_id', businessId)
         .not('status', 'in', '(draft,cancelled)')
-        .order('invoice_id', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to),
     'AI_CONTEXT_MONTHLY_SALES_FAILED',
   );

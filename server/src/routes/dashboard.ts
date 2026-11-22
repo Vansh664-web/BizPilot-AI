@@ -370,10 +370,10 @@ dashboardRouter.get('/dashboard', requireAuth, requireBusiness, validateQuery(da
       (from, to) =>
         admin
           .from('invoices')
-          .select('invoice_id, contact_id, total, taxable_total, amount_paid, balance, due_date, status')
+          .select('id, contact_id, total, taxable_total, amount_paid, balance, due_date, status')
           .eq('business_id', businessId)
           .not('status', 'in', '(draft,cancelled)')
-          .order('invoice_id', { ascending: true })
+          .order('id', { ascending: true })
           .range(from, to),
       'DASHBOARD_CASHFLOW_FAILED',
     );

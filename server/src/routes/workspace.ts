@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
-import { getContext, requireAuth } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
 
@@ -26,7 +26,10 @@ const router = Router();
 /** GET /api/me — signed-in user + the businesses they belong to (any role). */
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const auth = getContext(req);
+    const auth = req.auth;
+    if (!auth) {
+      throw new AppError(401, 'UNAUTHENTICATED', 'Please sign in to continue.');
+    }
     const { data, error } = await requireAdminClient()
       .from('business_members')
       .select(
@@ -71,7 +74,10 @@ router.post(
   validateBody(businessSchema),
   async (req, res, next) => {
     try {
-      const auth = getContext(req);
+      const auth = req.auth;
+      if (!auth) {
+        throw new AppError(401, 'UNAUTHENTICATED', 'Please sign in to continue.');
+      }
       const admin = requireAdminClient();
       const bizInput = req.body;
 
