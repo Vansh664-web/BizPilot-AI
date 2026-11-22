@@ -47,6 +47,7 @@ import { AreaSparkline, BarSparkline } from '@/components/dashboard/sparkline';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DashboardAiOperatorCard } from '@/components/operator/ai-operator';
 import { useVoiceActions } from '@/components/voice/voice-context';
+import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
 import { formatDate, inr, inrCompact, pct } from '@/lib/format';
 import { exportReportPdf, type ReportPayload } from '@/lib/report-export';
@@ -106,6 +107,7 @@ const CATEGORY_COLORS = ['#10B981', '#F59E0B', '#38BDF8', '#A78BFA', '#FB7185', 
 export function DashboardPage() {
   const navigate = useNavigate();
   const { refreshTick } = useVoiceActions();
+  const { isGuest } = useAuth();
   const [range, setRange] = useState<(typeof RANGES)[number]['value']>('month');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -222,27 +224,31 @@ export function DashboardPage() {
     return (
       <div className="space-y-5">
         <PageIntro
-        range={range}
-        setRange={setRange}
-        onExportCsv={exportCsv}
-        onExportPdf={exportPdf}
-        copilotOpen={copilotOpen}
-        onToggleCopilot={() => setCopilotOpen((v) => !v)}
-        disabled
-      />
+          range={range}
+          setRange={setRange}
+          onExportCsv={exportCsv}
+          onExportPdf={exportPdf}
+          copilotOpen={copilotOpen}
+          onToggleCopilot={() => setCopilotOpen((v) => !v)}
+          disabled
+        />
         <DashboardAiOperatorCard />
         <Card className="exec-card border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-success/10 text-success"><Receipt className="size-6" /></span>
             <h2 className="text-base font-semibold">Your dashboard is waiting</h2>
             <p className="max-w-sm text-[12.5px] text-muted-foreground">
-              Add your first invoice or load a realistic 90-day demo workspace to see every widget come alive.
+              {isGuest
+                ? 'Add your first product, client or invoice to start building your workspace.'
+                : 'Add your first invoice or load a realistic 90-day demo workspace to see every widget come alive.'}
             </p>
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={() => navigate('/app/transactions')}>Add an invoice</Button>
-              <Button onClick={() => void loadDemo()} disabled={seeding}>
-                <Boxes className="size-4" /> {seeding ? 'Loading…' : 'Load demo data'}
-              </Button>
+              {!isGuest && (
+                <Button onClick={() => void loadDemo()} disabled={seeding}>
+                  <Boxes className="size-4" /> {seeding ? 'Loading…' : 'Load demo data'}
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>

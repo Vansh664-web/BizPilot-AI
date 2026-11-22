@@ -985,6 +985,7 @@ function guestOperatorCandidates(d: Store): GuestCandidate[] {
             qty,
             rate,
             gstRate,
+            unitCost: round2(product?.avg_cost ?? 0),
             lineTotal: round2(qty * rate * (1 + gstRate / 100)),
           };
         })
@@ -1297,7 +1298,7 @@ function guestApproveOperation(d: Store, id: string): OperatorOperation {
             qty: item.qty,
             rate: item.rate,
             gstRate: item.gstRate ?? 0,
-            unitCost: product?.avg_cost ?? 0,
+            unitCost: item.unitCost ?? product?.avg_cost ?? 0,
           };
         }),
         `AI operator draft replenishment invoice. ${client.rationale}`,

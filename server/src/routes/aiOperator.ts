@@ -159,6 +159,7 @@ interface DraftInvoiceClient {
     qty: number;
     rate: number;
     gstRate: number;
+    unitCost: number;
     lineTotal: number;
   }>;
 }
@@ -543,6 +544,7 @@ async function buildCandidates(admin: Admin, businessId: string, date: string): 
         qty,
         rate: round2(rate),
         gstRate: Number(product?.gst_rate ?? 0),
+        unitCost: round2(Number(product?.avg_cost ?? 0)),
         lineTotal: round2(line.lineTotal),
       };
     });
@@ -1014,7 +1016,7 @@ async function approveDraftInvoices(
     if (!contact) continue;
 
     const computed = client.items.map((item) => {
-      const line = computeLine({ qty: item.qty, rate: item.rate, gstRate: item.gstRate, unitCost: 0 }, false);
+      const line = computeLine({ qty: item.qty, rate: item.rate, gstRate: item.gstRate, unitCost: item.unitCost ?? 0 }, false);
       return { item, line };
     });
     const taxableTotal = round2(computed.reduce((sum, row) => sum + row.line.taxableValue, 0));
@@ -1060,7 +1062,7 @@ async function approveDraftInvoices(
         igst_amount: line.igst,
         tax_amount: line.tax,
         line_total: line.lineTotal,
-        unit_cost: 0,
+        unit_cost: item.unitCost ?? 0,
       })),
     );
     if (itemsError) throw new AppError(500, 'OPERATOR_INVOICE_ITEMS_FAILED', itemsError.message);
