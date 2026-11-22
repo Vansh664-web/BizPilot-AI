@@ -317,7 +317,8 @@ export async function runAssistant(request: GeneralAssistantRequest): Promise<Ge
     return { answer: 'I could not reach AI services right now. Please try again later.', model: undefined };
   }
 
-  const model = request.model ?? process.env.GEMINI_MODEL ?? 'gemini-3.5-flash';
+  const requested = request.model ?? process.env.GEMINI_MODEL ?? 'gemini-3.5-flash';
+  const models = [...new Set([requested, 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'])];
   const systemPrompt = buildSystemPrompt(request.businessContext);
   const config: GenerateContentConfig = {
     systemInstruction: systemPrompt,
@@ -332,35 +333,39 @@ export async function runAssistant(request: GeneralAssistantRequest): Promise<Ge
     { role: 'user', parts: [{ text: request.message }] },
   ];
 
-  const toolsUsed = new Set<string>();
-  try {
-    let response = await runAssistantWithGemini(genai, model, contents, config);
-    let answer = response.answer;
+  for (const model of models) {
+    const toolsUsed = new Set<string>();
+    try {
+      let response = await runAssistantWithGemini(genai, model, contents, config);
+      let answer = response.answer;
 
-    for (let i = 0; i < 3 && response.toolCalls.length > 0; i += 1) {
-      const functionParts: Part[] = [];
-      for (const call of response.toolCalls) {
-        const toolName = call.name ?? 'unknown_tool';
-        toolsUsed.add(toolName);
-        const output = await runTool(toolName, (call.args ?? {}) as Record<string, unknown>);
-        functionParts.push({
-          functionResponse: {
-            name: toolName,
-            response: typeof output === 'string' ? { output } : output,
-            ...(call.id ? { id: call.id } : {}),
-          },
-        });
+      for (let i = 0; i < 3 && response.toolCalls.length > 0; i += 1) {
+        const functionParts: Part[] = [];
+        for (const call of response.toolCalls) {
+          const toolName = call.name ?? 'unknown_tool';
+          toolsUsed.add(toolName);
+          const output = await runTool(toolName, (call.args ?? {}) as Record<string, unknown>);
+          functionParts.push({
+            functionResponse: {
+              name: toolName,
+              response: typeof output === 'string' ? { output } : output,
+              ...(call.id ? { id: call.id } : {}),
+            },
+          });
+        }
+        contents.push({ role: 'user', parts: functionParts });
+        response = await runAssistantWithGemini(genai, model, contents, config);
+        answer = response.answer;
       }
-      contents.push({ role: 'user', parts: functionParts });
-      response = await runAssistantWithGemini(genai, model, contents, config);
-      answer = response.answer;
-    }
 
-    if (!answer) answer = 'I could not produce an answer. Try rephrasing.';
-    return { answer, toolsUsed: Array.from(toolsUsed), model };
-  } catch {
-    return { answer: 'I could not reach AI services right now. Please try again later.', model };
+      if (!answer) answer = 'I could not produce an answer. Try rephrasing.';
+      return { answer, toolsUsed: Array.from(toolsUsed), model };
+    } catch {
+      // Try the next model if this one is unavailable/slow.
+    }
   }
+
+  return { answer: 'I could not reach AI services right now. Please try again later.', model: models[0] };
 }
 
 /** Local fallback when Gemini is unreachable. Still answers business questions
