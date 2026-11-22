@@ -119,6 +119,9 @@ Guest mode is gated to development — production builds never show or accept it
 
 ## 4. Deployment
 
+**Live frontend:** https://bizpilot-ai-vansh664-webs-projects.vercel.app  
+(redirects to the current production deployment; GitHub pushes can auto-deploy via `.github/workflows/deploy.yml`)
+
 The frontend and API deploy independently.
 
 ### Frontend — Vercel

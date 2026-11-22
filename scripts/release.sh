@@ -31,12 +31,13 @@ fi
 echo "==> push to GitHub"
 git push origin master
 
-if [[ -z "${VERCEL_TOKEN:-}" ]]; then
-  echo "==> Vercel deploy SKIPPED"
-  echo "VERCEL_TOKEN is not set. Set it in your shell or CI environment to auto-deploy."
-  echo "The GitHub push above still triggers Vercel's Git integration if it is connected to this repository."
-  exit 0
-fi
-
 echo "==> deploy to Vercel production"
-npx --yes vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+if [[ -n "${VERCEL_TOKEN:-}" ]]; then
+  npx --yes vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+elif command -v vercel >/dev/null 2>&1 && vercel whoami >/dev/null 2>&1; then
+  # Uses the persistent Vercel CLI session in ~/.local/share/com.vercel.cli/auth.json
+  vercel deploy --prod --yes
+else
+  echo "Vercel deploy SKIPPED: no VERCEL_TOKEN and no saved CLI login."
+  echo "Run 'vercel login' once, or set VERCEL_TOKEN, then re-run this script."
+fi
