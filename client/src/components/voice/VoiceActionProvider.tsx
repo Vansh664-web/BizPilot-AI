@@ -78,7 +78,21 @@ export function VoiceActionProvider({ children }: { children: React.ReactNode })
       } else if (cmd.type === 'simulate') {
         navigate('/app/ai-assistant?tab=what-if');
       } else if (cmd.type === 'confirmation_required') {
-        toast.warning('Confirmation required', { description: String(cmd.payload?.message || res.spoken_response) });
+        const token = cmd.payload?.token ? String(cmd.payload.token) : null;
+        toast.warning('Confirmation required', {
+          description: String(cmd.payload?.message || res.spoken_response),
+          duration: 30_000,
+          ...(token ? {
+            action: {
+              label: 'Approve',
+              onClick: () => { void confirmRef.current(token, true); },
+            },
+            cancel: {
+              label: 'Cancel',
+              onClick: () => { void confirmRef.current(token, false); },
+            },
+          } : {}),
+        });
       }
     }
 
@@ -97,6 +111,8 @@ export function VoiceActionProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const voice = useVoiceAgent({ onResponse: handleResponse, onError: handleError });
+  const confirmRef = useRef(voice.confirmPending);
+  confirmRef.current = voice.confirmPending;
   useEffect(() => { void location.pathname; }, [location.pathname]);
 
   const value = useMemo<VoiceActionContextValue>(() => ({
@@ -119,6 +135,7 @@ export function VoiceActionProvider({ children }: { children: React.ReactNode })
     toggleListening: voice.toggleListening,
     interrupt: voice.interrupt,
     submitTranscript: voice.submitTranscript,
+    confirmPending: voice.confirmPending,
     refreshTick,
   }), [voice, actionLog, refreshTick]);
 

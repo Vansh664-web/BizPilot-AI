@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { GoogleGenAI, type Content, type FunctionDeclaration, Type } from '@google/genai';
@@ -25,7 +26,13 @@ const voiceCommandSchema = z.object({
   })).max(20).default([]),
   audioBase64: z.string().max(15_000_000).optional(),
   mimeType: z.string().max(100).optional(),
+  confirmToken: z.string().max(120).optional(),
+  rejectToken: z.string().max(120).optional(),
 }).strict();
+
+/** Tools that change money, stock or master data. They need explicit approval. */
+const MUTATING_TOOLS = new Set(['manage_inventory', 'create_transaction', 'log_expense', 'manage_client_and_reminders']);
+const MUTATION_ROLES = new Set(['owner', 'admin', 'accountant']);
 
 type VoiceResponse = {
   spoken_response: string;
@@ -159,6 +166,21 @@ function getClient() {
   return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY! });
 }
 
+/** Try the configured model first, then lighter models when it is overloaded. */
+async function generateWithFallback(ai: GoogleGenAI, params: Record<string, unknown>): Promise<Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>> {
+  const models = [...new Set([env.GEMINI_MODEL, 'gemini-3.1-flash-lite', 'gemini-3.8-flash'])];
+  let lastError: unknown;
+  for (const model of models) {
+    try {
+      return await ai.models.generateContent({ ...(params as object), model } as Parameters<GoogleGenAI['models']['generateContent']>[0]);
+    } catch (err) {
+      lastError = err;
+      console.warn('[voice] model unavailable', model, err instanceof Error ? err.message.slice(0, 120) : 'unknown');
+    }
+  }
+  throw lastError;
+}
+
 function normalizeName(s: string) {
   return s.trim().toLowerCase();
 }
@@ -194,6 +216,72 @@ function detectLanguage(text: string, preferred: 'auto' | 'hi' | 'en'): 'hi' | '
   return 'en';
 }
 
+/** Nudge the model to call a tool when the transcript clearly asks for a write. */
+function detectMutationTool(text: string): string | null {
+  const t = text.toLowerCase();
+  if (/payment|paid|receipt|advance/.test(t)) return 'manage_client_and_reminders';
+  if (/expense|spent|spend|cost of|freight|transport/.test(t)) return 'log_expense';
+  if (/sale|invoice|bill|sold|purchase|buy|order/.test(t)) return 'create_transaction';
+  if (/stock|inventory|product|sku|price/.test(t)) return 'manage_inventory';
+  return null;
+}
+
+/** Human-readable summary of a proposed mutation, shown to the user for approval. */
+function describeMutation(name: string, args: Record<string, unknown>): string {
+  const inr = (n: unknown) => `₹${Number(n ?? 0).toLocaleString('en-IN')}`;
+  if (name === 'manage_inventory') {
+    const action = String(args.action ?? '');
+    if (action === 'add_product') return `Add product "${String(args.product_name ?? '')}" with opening stock ${Number(args.quantity ?? 0)} at ${inr(args.selling_price)}.`;
+    if (action === 'update_stock') return `Set stock of "${String(args.product_name ?? '')}" to ${Number(args.quantity ?? 0)} units.`;
+    return `Update prices of "${String(args.product_name ?? '')}" to ${inr(args.selling_price)} / ${inr(args.purchase_price)}.`;
+  }
+  if (name === 'create_transaction') {
+    const items = Array.isArray(args.items) ? args.items as Array<Record<string, unknown>> : [];
+    return `Create ${String(args.type ?? 'sale')} for "${String(args.client_or_supplier_name ?? '')}" with ${items.length} item(s), payment ${inr(args.paid_amount)}.`;
+  }
+  if (name === 'log_expense') return `Record ${inr(args.amount)} expense in ${String(args.category ?? 'Other')}${args.description ? ` — ${String(args.description)}` : ''}.`;
+  if (name === 'manage_client_and_reminders') {
+    const action = String(args.action ?? '');
+    if (action === 'add_client') return `Add client "${String(args.client_name ?? '')}".`;
+    if (action === 'record_payment') return `Record payment of ${inr(args.amount)} from "${String(args.client_name ?? '')}".`;
+    return `Draft a payment reminder for "${String(args.client_name ?? '')}".`;
+  }
+  return `Execute ${name}.`;
+}
+
+/** Every approved voice mutation leaves a tenant-scoped audit record. */
+async function writeAudit(
+  admin: ReturnType<typeof requireAdminClient>,
+  ctx: { businessId: string; userId: string },
+  action: string,
+  entity: string,
+  entityId: string | null,
+  meta: Record<string, unknown>,
+) {
+  await admin.from('audit_log').insert({
+    business_id: ctx.businessId,
+    user_id: ctx.userId,
+    action,
+    entity,
+    entity_id: entityId,
+    meta,
+  });
+}
+
+async function insertVoiceMessage(
+  admin: ReturnType<typeof requireAdminClient>,
+  ctx: { businessId: string; userId: string },
+  role: 'user' | 'assistant',
+  content: string,
+) {
+  await admin.from('ai_chat_history').insert({
+    business_id: ctx.businessId,
+    user_id: ctx.userId,
+    role,
+    content: content.slice(0, 4000),
+  });
+}
+
 async function buildSnapshot(admin: ReturnType<typeof requireAdminClient>, businessId: string) {
   const today = localISODate();
   const monthStart = today.slice(0, 7) + '-01';
@@ -216,7 +304,7 @@ async function buildSnapshot(admin: ReturnType<typeof requireAdminClient>, busin
 async function executeTool(
   name: string,
   args: Record<string, unknown>,
-  ctx: { businessId: string; userId: string },
+  ctx: { businessId: string; userId: string; role?: string },
   response: VoiceResponse,
 ) {
   const admin = requireAdminClient();
@@ -494,7 +582,7 @@ Rules:
 - Keep spoken_response short and natural for TTS (1-4 sentences). It should sound like a helpful assistant.
 - display_markdown should be clear and useful (tables/bullets/numbers) for the dashboard UI.
 - For read queries and navigation, execute immediately.
-- For financial mutations (creating sale/purchase, recording payment, logging expense, inventory writes), execute them when the user clearly requested them, but be transparent in the response. If intent is ambiguous or risky, ask for confirmation in spoken_response and set requires_confirmation true.
+- For financial mutations (creating sale/purchase, recording payment, logging expense, inventory writes) you MUST call the matching tool with the exact details. NEVER merely describe what you would do and never ask the user yourself. The system will ask for approval and execute ONLY after the user approves. Never claim completion before an executed-action result confirms it.
 - If a required entity is missing, ask a concise follow-up question.
 - When you draft a reminder, include the draft in display_markdown.
 - Output the FINAL answer as strict JSON with keys: spoken_response (string), display_markdown (string), language ("hi"|"en"|"hinglish"), requires_confirmation (boolean optional).
@@ -504,8 +592,7 @@ Language mode: ${languageMode}.`;
 
 async function transcribeAudio(audioBase64: string, mimeType: string | undefined) {
   const ai = getClient();
-  const result = await ai.models.generateContent({
-    model: env.GEMINI_MODEL,
+  const result = await generateWithFallback(ai, {
     contents: [{ role: 'user', parts: [
       { inlineData: { data: audioBase64, mimeType: mimeType || 'audio/webm' } },
       { text: 'Transcribe this audio exactly. Return only the transcript text. It may be Hindi, English, or Hinglish.' },
@@ -518,11 +605,83 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
   try {
     const ctx = getContext(req);
     const body = req.body as z.infer<typeof voiceCommandSchema>;
+    const admin = requireAdminClient();
+
+    // ---- Approval / rejection of a previously proposed mutation -------------
+    const decisionToken = body.confirmToken || body.rejectToken;
+    if (decisionToken) {
+      const { data: pending, error: pendingError } = await admin
+        .from('voice_pending_actions')
+        .select('*')
+        .eq('token', decisionToken)
+        .eq('business_id', ctx.businessId)
+        .eq('user_id', ctx.userId)
+        .eq('status', 'pending')
+        .gt('expires_at', new Date().toISOString())
+        .maybeSingle();
+      if (pendingError || !pending) {
+        throw new AppError(410, 'CONFIRMATION_EXPIRED', 'This approval has expired. Please repeat the command.');
+      }
+      if (body.rejectToken) {
+        await admin.from('voice_pending_actions').update({ status: 'rejected' }).eq('id', pending.id);
+        const cancelled: VoiceResponse = {
+          spoken_response: 'Okay, I have cancelled that action.',
+          display_markdown: 'Action cancelled. Nothing was changed.',
+          language: 'en',
+          executed_actions: [{ type: String(pending.tool_name), label: 'Cancelled by user', status: 'error' }],
+          ui_commands: [],
+        };
+        await writeAudit(admin, ctx, 'voice_action_rejected', String(pending.tool_name), String(pending.id), { token: decisionToken });
+        await insertVoiceMessage(admin, ctx, 'assistant', cancelled.spoken_response);
+        res.json(cancelled);
+        return;
+      }
+
+      if (!MUTATION_ROLES.has(ctx.role)) {
+        throw new AppError(403, 'INSUFFICIENT_ROLE', 'Your role does not allow this action. Ask an owner or admin.');
+      }
+      const approved: VoiceResponse = {
+        spoken_response: '',
+        display_markdown: '',
+        language: 'en',
+        executed_actions: [],
+        ui_commands: [],
+        transcript: String(pending.transcript || ''),
+      };
+      await admin.from('voice_pending_actions').update({ status: 'approved' }).eq('id', pending.id);
+      let entityId: string | null = null;
+      try {
+        const out = await executeTool(
+          String(pending.tool_name),
+          (pending.tool_args || {}) as Record<string, unknown>,
+          { businessId: ctx.businessId, userId: ctx.userId, role: ctx.role },
+          approved,
+        );
+        entityId = (out as { id?: string; invoice_number?: string } | null)?.id ?? null;
+        approved.spoken_response = `Done. ${String(pending.summary)}`;
+        approved.display_markdown = `✅ **Approved and executed**\n\n${String(pending.summary)}`;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Tool failed';
+        approved.executed_actions.push({ type: String(pending.tool_name), label: `Failed: ${message}`, status: 'error' });
+        approved.spoken_response = `Could not complete that action: ${message}`;
+        approved.display_markdown = `❌ ${message}`;
+      }
+      await writeAudit(admin, ctx, 'voice_action_approved', String(pending.tool_name), entityId ?? String(pending.id), {
+        token: decisionToken,
+        args: pending.tool_args,
+        summary: pending.summary,
+      });
+      await insertVoiceMessage(admin, ctx, 'assistant', approved.spoken_response);
+      res.json(approved);
+      return;
+    }
+
     let transcript = (body.transcript || '').trim();
     if (!transcript && body.audioBase64) {
       transcript = await transcribeAudio(body.audioBase64, body.mimeType);
     }
     if (!transcript) throw new AppError(400, 'EMPTY_TRANSCRIPT', 'Please say or type a command.');
+    await insertVoiceMessage(admin, ctx, 'user', transcript);
 
     const response: VoiceResponse = {
       spoken_response: '',
@@ -545,26 +704,71 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
     let finalText = '';
 
     for (let step = 0; step < 8; step++) {
-      const result = await ai.models.generateContent({
-        model: env.GEMINI_MODEL,
+      const result = await generateWithFallback(ai, {
         contents,
         config: {
           systemInstruction: buildSystemPrompt(body.languageMode),
           tools,
           temperature: 0.4,
+          ...(step === 0 && detectMutationTool(transcript)
+            ? { toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [detectMutationTool(transcript) as string] } } }
+            : {}),
         },
       });
 
       const calls = result.functionCalls || [];
       if (calls.length > 0) {
         const modelParts: any[] = [];
-        for (const c of calls) modelParts.push({ functionCall: { name: c.name, args: c.args || {} } });
+        const signatures = new Map<string, string>();
+        for (const part of result.candidates?.[0]?.content?.parts || []) {
+          const p = part as { functionCall?: { id?: string; name?: string }; thoughtSignature?: string };
+          if (p.functionCall && p.thoughtSignature) {
+            signatures.set(String(p.functionCall.id ?? p.functionCall.name), p.thoughtSignature);
+          }
+        }
+        for (const c of calls) {
+          const signature = signatures.get(String((c as { id?: string }).id ?? c.name));
+          modelParts.push({
+            functionCall: { name: c.name, args: c.args || {} },
+            ...(signature ? { thoughtSignature: signature } : {}),
+          });
+        }
         contents = [...contents, { role: 'model', parts: modelParts }];
 
         const responseParts: any[] = [];
         for (const call of calls) {
+          const name = String(call.name);
+          const args = (call.args || {}) as Record<string, unknown>;
+          const summary = describeMutation(name, args);
           try {
-            const out = await executeTool(String(call.name), (call.args || {}) as Record<string, unknown>, { businessId: ctx.businessId, userId: ctx.userId }, response);
+            if (MUTATING_TOOLS.has(name)) {
+              if (!MUTATION_ROLES.has(ctx.role)) {
+                const message = 'Your role does not allow financial or inventory changes. Ask an owner or admin.';
+                response.executed_actions.push({ type: name, label: message, status: 'error' });
+                responseParts.push({ functionResponse: { name: call.name, response: { error: message } } });
+                continue;
+              }
+              const token = randomUUID();
+              await admin.from('voice_pending_actions').insert({
+                business_id: ctx.businessId,
+                user_id: ctx.userId,
+                token,
+                tool_name: name,
+                tool_args: args,
+                summary,
+                transcript,
+              });
+              response.executed_actions.push({ type: name, label: `Pending approval: ${summary}`, status: 'pending_confirmation', data: { token } });
+              response.ui_commands.push({ type: 'confirmation_required', payload: { token, message: summary } });
+              responseParts.push({
+                functionResponse: {
+                  name: call.name,
+                  response: { pending_confirmation: true, token, message: 'Not executed yet. The user must approve before this action runs. Tell them what you propose and do not claim it was done.' },
+                },
+              });
+              continue;
+            }
+            const out = await executeTool(name, args, { businessId: ctx.businessId, userId: ctx.userId, role: ctx.role }, response);
             responseParts.push({ functionResponse: { name: call.name, response: { result: out } } });
           } catch (err) {
             const message = err instanceof Error ? err.message : 'Tool failed';
@@ -595,7 +799,7 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
       response.display_markdown = String(parsed.display_markdown || parsed.displayMarkdown || '').trim();
       const lang = String(parsed.language || response.language);
       if (lang === 'hi' || lang === 'en' || lang === 'hinglish') response.language = lang;
-      if (parsed.requires_confirmation) {
+      if (parsed.requires_confirmation && !response.ui_commands.some((c) => c.type === 'confirmation_required')) {
         response.ui_commands.push({ type: 'confirmation_required', payload: { message: response.spoken_response } });
       }
     }
@@ -606,6 +810,7 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
         : 'Sorry, I could not process that command. Please try again.';
     }
     if (!response.display_markdown) response.display_markdown = response.spoken_response;
+    await insertVoiceMessage(admin, ctx, 'assistant', response.spoken_response);
 
     res.json(response);
   } catch (err) {

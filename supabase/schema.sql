@@ -365,6 +365,34 @@ create table if not exists public.ai_chat_history (
   created_at timestamptz not null default now()
 );
 
+-- Pending AI voice actions: financial mutations are proposed, never executed
+-- inside the model tool loop. They run only after the user explicitly approves.
+create table if not exists public.voice_pending_actions (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  user_id uuid references auth.users (id) on delete set null,
+  token text not null unique,
+  tool_name text not null,
+  tool_args jsonb not null default '{}'::jsonb,
+  summary text not null,
+  transcript text not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'expired')),
+  expires_at timestamptz not null default (now() + interval '10 minutes'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists voice_pending_actions_business_idx
+  on public.voice_pending_actions (business_id, status, created_at desc);
+
+alter table public.voice_pending_actions enable row level security;
+
+grant select, insert, update, delete on public.voice_pending_actions to service_role;
+grant select on public.voice_pending_actions to authenticated;
+
+drop policy if exists voice_pending_actions_select on public.voice_pending_actions;
+create policy voice_pending_actions_select on public.voice_pending_actions
+  for select to authenticated using (public.is_business_member(business_id));
+
 create table if not exists public.audit_log (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
@@ -1422,6 +1450,8 @@ alter table public.expenses enable row level security;
 alter table public.ai_insights enable row level security;
 alter table public.ai_chat_history enable row level security;
 alter table public.audit_log enable row level security;
+grant select, insert on public.audit_log to service_role;
+grant select on public.audit_log to authenticated;
 alter table public.document_sequences enable row level security;
 
 -- businesses -----------------------------------------------------------------

@@ -411,10 +411,31 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     }
   }, [startListening, startMediaRecording, stopSpeaking]);
 
+  /** Approve or reject a proposed financial mutation from the voice agent. */
+  const confirmPending = useCallback(async (token: string, approve: boolean) => {
+    setStatus('thinking');
+    try {
+      const res = await apiFetch<VoiceAgentResponse>('/ai/voice-command', {
+        method: 'POST',
+        body: JSON.stringify({
+          languageMode: languageModeRef.current,
+          ...(approve ? { confirmToken: token } : { rejectToken: token }),
+        }),
+      });
+      setLastResponse(res);
+      optionsRef.current.onResponse?.(res);
+      speak(res.spoken_response, res.language);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not confirm the action.';
+      setStatus('error');
+      optionsRef.current.onError?.(message);
+    }
+  }, [speak]);
+
   return {
     status, languageMode, setLanguageMode, continuous, setContinuous,
     interimTranscript, lastTranscript, lastResponse, isSupported, isMuted, setIsMuted,
     speechRate, setSpeechRate, startListening, stopListening, toggleListening,
-    stopSpeaking, interrupt, submitTranscript, speak,
+    stopSpeaking, interrupt, submitTranscript, speak, confirmPending,
   };
 }

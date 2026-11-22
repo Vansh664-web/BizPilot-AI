@@ -38,7 +38,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().optional(),
 
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.1-flash-lite'),
 
   APP_NAME: z.string().default('BizPilot AI'),
 });

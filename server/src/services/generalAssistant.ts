@@ -317,8 +317,8 @@ export async function runAssistant(request: GeneralAssistantRequest): Promise<Ge
     return { answer: 'I could not reach AI services right now. Please try again later.', model: undefined };
   }
 
-  const requested = request.model ?? process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
-  const models = [...new Set([requested, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'])];
+  const requested = request.model ?? process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
+  const models = [...new Set([requested, 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash'])];
   const systemPrompt = buildSystemPrompt(request.businessContext);
   const config: GenerateContentConfig = {
     systemInstruction: systemPrompt,

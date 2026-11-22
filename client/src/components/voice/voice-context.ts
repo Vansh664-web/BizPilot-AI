@@ -30,6 +30,7 @@ export interface VoiceActionContextValue {
   toggleListening: () => void;
   interrupt: () => void;
   submitTranscript: (text: string) => Promise<void>;
+  confirmPending: (token: string, approve: boolean) => Promise<void>;
   refreshTick: number;
 }
 
