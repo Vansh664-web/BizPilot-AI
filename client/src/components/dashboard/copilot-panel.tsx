@@ -57,19 +57,21 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
   const ask = async (text: string) => {
     const question = text.trim();
     if (!question || loading) return;
+    const message = context ? `[${context}] ${question}` : question;
     setInput('');
     setLoading(true);
     setMessages((prev) => [
       ...prev,
-      { id: `temp-${Date.now()}`, role: 'user', content: context ? `[${context}] ${question}` : question, created_at: new Date().toISOString() },
+      { id: `temp-${Date.now()}`, role: 'user', content: message, created_at: new Date().toISOString() },
     ]);
     try {
-      await apiFetch('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question }) });
+      await apiFetch('/ai/chat', { method: 'POST', body: JSON.stringify({ message: message }) });
       await loadHistory();
     } catch {
       setMessages((prev) => prev.slice(0, -1));
     } finally {
       setLoading(false);
+      setContext(null);
     }
   };
 
@@ -90,16 +92,20 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
 
       <div className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2.5">
         {[
-          { label: 'Attach Report', icon: FileText, value: 'Report' },
-          { label: 'Analyze Chart', icon: BarChart3, value: 'Chart' },
-          { label: 'Client Audit', icon: Users, value: 'Client audit' },
+          { label: 'Attach Report', icon: FileText, value: 'Report', question: 'Analyze the current dashboard report. Give me a short summary of revenue, profit, stock and receivables.' },
+          { label: 'Analyze Chart', icon: BarChart3, value: 'Chart', question: 'Analyze the finance chart on the dashboard. Explain the trend and what I should watch.' },
+          { label: 'Client Audit', icon: Users, value: 'Client audit', question: 'Audit the top clients and receivables on the dashboard. Who owes me the most and what should I do?' },
         ].map((item) => (
           <button
             key={item.label}
             type="button"
-            onClick={() => setContext((c) => (c === item.value ? null : item.value))}
+            disabled={loading}
+            onClick={() => {
+              setContext(item.value);
+              void ask(item.question);
+            }}
             className={cn(
-              'inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors',
+              'inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
               context === item.value
                 ? 'border-primary/40 bg-primary/10 text-primary'
                 : 'border-border text-muted-foreground hover:text-foreground',

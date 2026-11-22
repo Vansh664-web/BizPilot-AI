@@ -93,7 +93,7 @@ export function AiAssistantPage() {
 function BadgeAI() {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[11.5px] font-medium text-primary">
-      <Sparkles className="size-3.5" /> gemini-2.5-flash · server-only
+      <Sparkles className="size-3.5" /> gemini-3.5-flash · server-only
     </span>
   );
 }
