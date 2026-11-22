@@ -3,7 +3,7 @@ import { env, isGeminiConfigured } from '../env';
 import { requireAdminClient } from '../lib/supabaseAdmin';
 import { fetchAllRows } from '../lib/paginate';
 
-const EMBEDDING_MODEL = 'text-embedding-004';
+const EMBEDDING_MODEL = 'gemini-embedding-001';
 const EMBEDDING_DIMENSIONS = 768;
 
 export interface EmbeddingChunk {
