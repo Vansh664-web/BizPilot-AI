@@ -23,8 +23,12 @@ jobs:
         run: npm run build -w client
 
       - name: Deploy to Vercel production
-        run: npx --yes vercel deploy --prod --yes --token "$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          : "${VERCEL_TOKEN:?Missing GitHub secret VERCEL_TOKEN}"
+          : "${VERCEL_ORG_ID:?Missing GitHub secret VERCEL_ORG_ID}"
+          : "${VERCEL_PROJECT_ID:?Missing GitHub secret VERCEL_PROJECT_ID}"
+          npx --yes vercel deploy --prod --yes --token "$VERCEL_TOKEN"
