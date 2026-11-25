@@ -12,7 +12,7 @@ const reportQuerySchema = z.object({
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   category: z.string().max(100).optional(),
-  compare: z.enum(['none', 'previous']).optional().default('previous'),
+  compare: z.enum(['none', 'previous', 'last_year']).optional().default('previous'),
 }).strict();
 
 export interface ReportColumn {
@@ -66,6 +66,15 @@ function previousRange(start: string, end: string) {
     start: prevStart.toISOString().slice(0, 10),
     end: prevEnd.toISOString().slice(0, 10),
   };
+}
+
+function lastYearRange(start: string, end: string) {
+  const shift = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCFullYear(d.getUTCFullYear() - 1);
+    return d.toISOString().slice(0, 10);
+  };
+  return { start: shift(start), end: shift(end) };
 }
 
 interface SalesRow {
@@ -496,11 +505,11 @@ reportsRouter.get('/', requireAuth, requireBusiness, validateQuery(reportQuerySc
           : buildAging;
 
     const current = await build(start, end);
-    let comparison: null | { startDate: string; endDate: string; kpis: Kpi[]; summary: Record<string, unknown> } = null;
-    if (q.compare === 'previous') {
-      const prev = previousRange(start, end);
-      const prevReport = await build(prev.start, prev.end);
-      comparison = { startDate: prev.start, endDate: prev.end, kpis: prevReport.kpis, summary: prevReport.summary };
+    let comparison: null | { mode: 'previous' | 'last_year'; startDate: string; endDate: string; kpis: Kpi[]; summary: Record<string, unknown> } = null;
+    if (q.compare !== 'none') {
+      const cmpRange = q.compare === 'last_year' ? lastYearRange(start, end) : previousRange(start, end);
+      const prevReport = await build(cmpRange.start, cmpRange.end);
+      comparison = { mode: q.compare, startDate: cmpRange.start, endDate: cmpRange.end, kpis: prevReport.kpis, summary: prevReport.summary };
     }
 
     res.json({

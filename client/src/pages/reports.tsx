@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
   AlertTriangle,
@@ -135,12 +136,41 @@ const PARTY_OPTIONS = [
 
 const PREVIEW_LIMIT = 300;
 
+interface SavedReportView {
+  id: string;
+  name: string;
+  type: ReportType;
+  start: string;
+  end: string;
+  category: string;
+  compareMode: 'previous' | 'last_year' | 'none';
+}
+
+const SAVED_VIEWS_KEY = 'bizpilot:report-views';
+
+function loadSavedViews(): SavedReportView[] {
+  try {
+    const raw = localStorage.getItem(SAVED_VIEWS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedViews(views: SavedReportView[]) {
+  localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views.slice(0, 12)));
+}
+
 export function ReportsPage() {
   const { activeBusinessId } = useAuth();
   const [type, setType] = useState<ReportType>('profit-loss');
   const [range, setRange] = useState(() => ({ start: fiscalYearStart(), end: today() }));
   const [category, setCategory] = useState('');
   const [rowFilter, setRowFilter] = useState('');
+  const [compareMode, setCompareMode] = useState<'previous' | 'last_year' | 'none'>('previous');
+  const [savedViews, setSavedViews] = useState<SavedReportView[]>(() => loadSavedViews());
   const [report, setReport] = useState<ReportPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -158,6 +188,7 @@ export function ReportsPage() {
         type,
         start_date: range.start,
         end_date: range.end,
+        compare: compareMode,
       });
       if (category) params.set('category', category);
       const data = await apiFetch<ReportPayload>(`/reports?${params.toString()}`);
@@ -170,7 +201,7 @@ export function ReportsPage() {
     } finally {
       if (requestSeq.current === requestId) setLoading(false);
     }
-  }, [type, range.start, range.end, category]);
+  }, [type, range.start, range.end, category, compareMode]);
 
   useEffect(() => {
     if (!activeBusinessId) return;
@@ -207,6 +238,32 @@ export function ReportsPage() {
     setType(next);
     setCategory('');
     setRowFilter('');
+  };
+
+  const saveCurrentView = () => {
+    const name = window.prompt('Name this report view', `${REPORTS.find((r) => r.type === type)?.title ?? 'Report'} - ${range.start}`);
+    if (!name?.trim()) return;
+    const view: SavedReportView = { id: `${Date.now()}`, name: name.trim().slice(0, 60), type, start: range.start, end: range.end, category, compareMode };
+    const next = [view, ...savedViews.filter((v) => v.name !== view.name)].slice(0, 12);
+    setSavedViews(next);
+    persistSavedViews(next);
+    toast.success('Report view saved');
+  };
+
+  const applySavedView = (id: string) => {
+    const view = savedViews.find((v) => v.id === id);
+    if (!view) return;
+    setType(view.type);
+    setRange({ start: view.start, end: view.end });
+    setCategory(view.category);
+    setCompareMode(view.compareMode);
+    setRowFilter('');
+  };
+
+  const deleteSavedView = (id: string) => {
+    const next = savedViews.filter((v) => v.id !== id);
+    setSavedViews(next);
+    persistSavedViews(next);
   };
 
   const runExport = async (format: 'excel' | 'pdf') => {
@@ -269,7 +326,7 @@ export function ReportsPage() {
 
       <Card className="border-border/70">
         <CardContent className="space-y-4 p-4">
-          <div className="grid gap-3 md:grid-cols-[auto_1fr_1fr_auto] md:items-end">
+          <div className="grid gap-3 md:grid-cols-[auto_1fr_1fr_auto_auto] md:items-end">
             <div className="space-y-1.5">
               <Label className="text-[12px]">Report</Label>
               <Select value={type} onValueChange={(value) => selectReport(value as ReportType)}>
@@ -332,6 +389,19 @@ export function ReportsPage() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-1.5">
+              <Label className="text-[12px]">Compare</Label>
+              <Select value={compareMode} onValueChange={(v) => setCompareMode(v as 'previous' | 'last_year' | 'none')}>
+                <SelectTrigger className="w-full md:w-[170px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="previous">Previous period</SelectItem>
+                  <SelectItem value="last_year">Same period last year</SelectItem>
+                  <SelectItem value="none">No comparison</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -352,17 +422,27 @@ export function ReportsPage() {
                 </Button>
               );
             })}
-            <span className="ml-auto flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              {loading ? (
-                <>
-                  <Loader2 className="size-3 animate-spin" /> Refreshing preview…
-                </>
-              ) : (
-                <>
-                  <span className="size-1.5 rounded-full bg-success" /> Up to date
-                </>
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              <Select value="" onValueChange={(v) => { if (v) applySavedView(v); }}>
+                <SelectTrigger className="h-7 w-[150px] text-[11.5px]">
+                  <SelectValue placeholder="Saved views" />
+                </SelectTrigger>
+                <SelectContent>
+                  {savedViews.length === 0 ? (
+                    <SelectItem value="__none" disabled>No saved views</SelectItem>
+                  ) : savedViews.map((v) => (
+                    <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-2.5 text-[11.5px]" onClick={saveCurrentView}>Save view</Button>
+              {savedViews.length > 0 && (
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2.5 text-[11.5px] text-muted-foreground" onClick={() => { const id = savedViews[0]?.id; if (id && window.confirm(`Delete saved view "${savedViews[0].name}"?`)) deleteSavedView(id); }}>Delete latest</Button>
               )}
-            </span>
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                {loading ? (<><Loader2 className="size-3 animate-spin" /> Refreshing…</>) : (<><span className="size-1.5 rounded-full bg-success" /> Up to date</>)}
+              </span>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -373,7 +453,7 @@ export function ReportsPage() {
             <CardTitle className="text-[15px]">{report?.meta.title ?? 'Report preview'}</CardTitle>
             <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
               {report
-                ? `${report.meta.businessName}${report.meta.gstin ? ` · GSTIN ${report.meta.gstin}` : ''} · ${formatDate(report.meta.startDate)} – ${formatDate(report.meta.endDate)}`
+                ? `${report.meta.businessName}${report.meta.gstin ? ` · GSTIN ${report.meta.gstin}` : ''} · ${formatDate(report.meta.startDate)} – ${formatDate(report.meta.endDate)}${report.comparison ? ` · Compared to ${report.comparison.mode === 'last_year' ? 'last year' : 'previous period'}` : ''}`
                 : 'Choose a report and period above.'}
             </p>
           </div>
@@ -476,9 +556,47 @@ const CHART_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#EF4444', '#8B5CF6', '#6
 
 type Drilldown = { kind: 'category' | 'row' | 'clear'; value: string };
 
+function buildReportWarnings(report: ReportPayload): string[] {
+  const warnings: string[] = [];
+  if (report.type === 'profit-loss') {
+    const s = report.summary as Record<string, number>;
+    if (Number(s.revenue ?? 0) === 0) warnings.push('Revenue is zero for this period; verify invoice dates and status filters.');
+    if (Number(s.cogs ?? 0) === 0 && Number(s.revenue ?? 0) > 0) warnings.push('COGS is zero while revenue exists; check product costs or invoice item mappings.');
+    if (Number(s.netProfit ?? 0) < 0) warnings.push('Net profit is negative; review expenses, pricing, and COGS.');
+  }
+  if (report.type === 'sales-register') {
+    const overdue = report.rows.filter((r) => String(r.status) === 'overdue').length;
+    const outstanding = Number((report.summary as any).outstanding ?? 0);
+    if (overdue > 0) warnings.push(`${overdue} overdue invoice(s) detected. Prioritize collection follow-up.`);
+    if (outstanding > 0) warnings.push(`Outstanding balance is ${inr(outstanding)}; monitor cash collection.`);
+  }
+  if (report.type === 'inventory-valuation') {
+    const dead = report.rows.filter((r) => String(r.status) === 'Dead Stock').length;
+    const low = report.rows.filter((r) => String(r.status) === 'Low Stock').length;
+    if (dead > 0) warnings.push(`${dead} dead-stock item(s) found. Consider discounting, bundling, or write-off review.`);
+    if (low > 0) warnings.push(`${low} low-stock item(s) found. Review reorder levels to avoid stockouts.`);
+  }
+  if (report.type === 'aging') {
+    const overdue = Number((report.summary as any).overdue ?? 0);
+    const over90 = report.rows.reduce((a, r) => a + Number(r.days_90_plus ?? 0), 0);
+    if (over90 > 0) warnings.push(`90+ day exposure is ${inr(over90)}. Escalate collection/payment actions.`);
+    if (overdue > 0) warnings.push(`Total overdue exposure is ${inr(overdue)} across aging buckets.`);
+  }
+  return warnings;
+}
+
 function ReportVisuals({ report, onDrilldown }: { report: ReportPayload; onDrilldown: (d: Drilldown) => void }) {
+  const warnings = buildReportWarnings(report);
   return (
     <div className="space-y-3 border-b border-border/70 p-3">
+      {warnings.length > 0 && (
+        <div className="rounded-xl border border-warning/30 bg-warning/5 p-3">
+          <p className="text-[12px] font-semibold text-warning">Data Quality & Risk Signals</p>
+          <ul className="mt-1.5 space-y-1 text-[11.5px] text-muted-foreground">
+            {warnings.map((w, i) => <li key={i} className="flex gap-2"><span className="mt-1 size-1.5 shrink-0 rounded-full bg-warning" />{w}</li>)}
+          </ul>
+        </div>
+      )}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <ReportChart report={report} onDrilldown={onDrilldown} />
         <ReportExplanation report={report} />
@@ -1015,7 +1133,7 @@ function KpiTile({
             {deltaPct !== null ? ` (${deltaPct > 0 ? '+' : ''}${pct(deltaPct)})` : ''}
           </span>
           {comparison && (
-            <span className="truncate text-muted-foreground">vs prev period</span>
+            <span className="truncate text-muted-foreground">{comparison.mode === 'last_year' ? 'vs last year' : 'vs prev period'}</span>
           )}
         </div>
       )}
@@ -1172,6 +1290,12 @@ function ReportCell({
     );
   }
 
+  const linkTo =
+    column.key === 'invoice_no' ? '/app/transactions'
+    : column.key === 'customer' || column.key === 'party' ? '/app/clients'
+    : column.key === 'name' && reportType === 'inventory-valuation' ? '/app/inventory'
+    : null;
+
   return (
     <TableCell
       className={cn(
@@ -1182,7 +1306,11 @@ function ReportCell({
         emphasized && numeric < 0 && 'text-destructive',
       )}
     >
-      {formatReportCell(value, column)}
+      {linkTo && value ? (
+        <Link to={linkTo} className="text-primary underline-offset-2 hover:underline">
+          {formatReportCell(value, column)}
+        </Link>
+      ) : formatReportCell(value, column)}
     </TableCell>
   );
 }

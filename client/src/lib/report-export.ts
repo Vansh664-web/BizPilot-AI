@@ -27,6 +27,7 @@ export interface ReportKpi {
 }
 
 export interface ReportComparison {
+  mode?: 'previous' | 'last_year';
   startDate: string;
   endDate: string;
   kpis: ReportKpi[];
@@ -531,7 +532,8 @@ export async function exportReportPdf(report: ReportPayload): Promise<void> {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(...NAVY);
-    doc.text(`Comparison vs previous period (${formatDate(report.comparison.startDate)} - ${formatDate(report.comparison.endDate)})`, margin, y);
+    const cmpLabel = report.comparison.mode === 'last_year' ? 'same period last year' : 'previous period';
+    doc.text(`Comparison vs ${cmpLabel} (${formatDate(report.comparison.startDate)} - ${formatDate(report.comparison.endDate)})`, margin, y);
     y += 4;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.2);
