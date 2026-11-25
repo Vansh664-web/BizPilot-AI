@@ -7,6 +7,7 @@ import {
   CalendarRange,
   FileSpreadsheet,
   FileText,
+  Info,
   Loader2,
   Package,
   RefreshCw,
@@ -14,6 +15,19 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,7 +47,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { toast } from '@/components/ui/sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
-import { formatDate, inr, pct, qty } from '@/lib/format';
+import { formatDate, inr, inrCompact, pct, qty } from '@/lib/format';
 import {
   computeReportTotals,
   exportReportExcel,
@@ -208,8 +222,8 @@ export function ReportsPage() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Reports & Export Center"
-        title="Reports"
-        description="Board-ready statements from your live books. Preview every number before you download it."
+        title="Reports & Graphs"
+        description="Board-ready statements from your live books. Preview every number, see graphs, and understand what each report means before you download it."
         actions={
           <span className="inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-success/5 px-3 py-1 text-[11.5px] font-medium text-success">
             <span className="size-1.5 rounded-full bg-success" /> Live preview · scoped to your business
@@ -408,6 +422,8 @@ export function ReportsPage() {
             </div>
           )}
 
+          {report && report.rows.length > 0 && <ReportVisuals report={report} />}
+
           {loading && !report ? (
             <PreviewSkeleton />
           ) : report ? (
@@ -435,6 +451,370 @@ export function ReportsPage() {
       </p>
     </div>
   );
+}
+
+const CHART_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#EF4444', '#8B5CF6', '#64748B'];
+
+function ReportVisuals({ report }: { report: ReportPayload }) {
+  return (
+    <div className="grid gap-3 border-b border-border/70 p-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <ReportChart report={report} />
+      <ReportExplanation report={report} />
+    </div>
+  );
+}
+
+function ReportChart({ report }: { report: ReportPayload }) {
+  const tooltipStyle = {
+    background: 'var(--color-card)',
+    border: '1px solid var(--color-border)',
+    borderRadius: 12,
+    fontSize: 12,
+  };
+
+  if (report.type === 'profit-loss') {
+    const s = report.summary as Record<string, number>;
+    const data = [
+      { name: 'Revenue', value: Number(s.revenue ?? 0), fill: '#10B981' },
+      { name: 'COGS', value: Number(s.cogs ?? 0), fill: '#F59E0B' },
+      { name: 'Gross Profit', value: Number(s.grossProfit ?? 0), fill: '#38BDF8' },
+      { name: 'OpEx', value: Number(s.operatingExpenses ?? 0), fill: '#EF4444' },
+      { name: 'Net Profit', value: Number(s.netProfit ?? 0), fill: Number(s.netProfit ?? 0) >= 0 ? '#10B981' : '#EF4444' },
+    ];
+    const expenses = report.rows
+      .filter((r) => {
+        const label = String(r.label ?? '');
+        return label.endsWith('expense') && label !== 'Total Operating Expenses' && label !== 'Other operating expenses';
+      })
+      .map((r) => ({ name: String(r.label).replace(/ expense$/, ''), value: Math.abs(Number(r.amount ?? 0)) }))
+      .filter((r) => r.value > 0);
+    return (
+      <div className="rounded-xl border border-border/70 bg-card p-4">
+        <p className="text-[13px] font-semibold">Profit & Loss Overview</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Key P&amp;L numbers for the selected period. Net Profit can be negative.</p>
+        <div className="mt-3 h-[260px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+              <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+              <Bar dataKey="value" name="Amount" radius={[6, 6, 0, 0]} isAnimationActive={false}>
+                {data.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        {expenses.length > 0 && (
+          <div className="mt-3 border-t border-border/60 pt-3">
+            <p className="text-[12px] font-medium">Expense Breakdown</p>
+            <div className="mt-2 h-[220px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={expenses} dataKey="value" nameKey="name" innerRadius={55} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                    {expenses.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (report.type === 'sales-register') {
+    const statusCounts = new Map<string, { status: string; count: number; total: number }>();
+    for (const row of report.rows) {
+      const status = String(row.status ?? 'unknown');
+      const cur = statusCounts.get(status) ?? { status, count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += Number(row.total ?? 0);
+      statusCounts.set(status, cur);
+    }
+    const statusData = [...statusCounts.values()].map((s) => ({ name: s.status.replace(/\b\w/g, (c) => c.toUpperCase()), count: s.count, total: s.total }));
+    const s = report.summary as Record<string, number>;
+    const collectionData = [
+      { name: 'Collected', value: Number(s.totalCollected ?? 0), fill: '#10B981' },
+      { name: 'Outstanding', value: Number(s.outstanding ?? 0), fill: '#F59E0B' },
+    ];
+    return (
+      <div className="rounded-xl border border-border/70 bg-card p-4">
+        <p className="text-[13px] font-semibold">Sales & Collection Overview</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Invoice status distribution and how much has been collected vs pending.</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div>
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">Invoices by status</p>
+            <div className="h-[210px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" name="Invoices" fill="#38BDF8" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">Collection split</p>
+            <div className="h-[210px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={collectionData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                    {collectionData.map((d) => <Cell key={d.name} fill={d.fill} />)}
+                  </Pie>
+                  <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (report.type === 'inventory-valuation') {
+    const topStock = [...report.rows]
+      .sort((a, b) => Number(b.stock_value ?? 0) - Number(a.stock_value ?? 0))
+      .slice(0, 8)
+      .map((r) => ({ name: String(r.name ?? '').slice(0, 18), value: Number(r.stock_value ?? 0) }));
+    const statusMap = new Map<string, number>();
+    for (const row of report.rows) {
+      const status = String(row.status ?? 'Unknown');
+      statusMap.set(status, (statusMap.get(status) ?? 0) + 1);
+    }
+    const statusData = [...statusMap.entries()].map(([name, value]) => ({ name, value }));
+    const statusColor: Record<string, string> = { Active: '#10B981', 'Low Stock': '#F59E0B', 'Dead Stock': '#EF4444' };
+    return (
+      <div className="rounded-xl border border-border/70 bg-card p-4">
+        <p className="text-[13px] font-semibold">Inventory Value & Health</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Where your stock value is locked and which items need attention.</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div>
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">Top products by stock value</p>
+            <div className="h-[230px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topStock} layout="vertical" margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} horizontal={false} />
+                  <XAxis type="number" tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="name" width={90} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+                  <Bar dataKey="value" name="Stock Value" fill="#38BDF8" radius={[0, 6, 6, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">Stock health status</p>
+            <div className="h-[230px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={statusData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                    {statusData.map((d) => <Cell key={d.name} fill={statusColor[d.name] ?? '#64748B'} />)}
+                  </Pie>
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // aging
+  const buckets = [
+    { key: 'current', label: 'Current' },
+    { key: 'days_1_30', label: '1-30d' },
+    { key: 'days_31_60', label: '31-60d' },
+    { key: 'days_61_90', label: '61-90d' },
+    { key: 'days_90_plus', label: '90+d' },
+  ];
+  const agingData = buckets.map((b) => {
+    let receivable = 0;
+    let payable = 0;
+    for (const row of report.rows) {
+      const val = Number(row[b.key] ?? 0);
+      if (String(row.contact_type) === 'Customer') receivable += val;
+      else payable += val;
+    }
+    return { name: b.label, Receivables: r2(receivable), Payables: r2(payable) };
+  });
+  return (
+    <div className="rounded-xl border border-border/70 bg-card p-4">
+      <p className="text-[13px] font-semibold">Aging Bucket Overview</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">How receivables and payables are spread across aging buckets. Higher 60+/90+ means cash-flow risk.</p>
+      <div className="mt-3 h-[280px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={agingData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+            <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+            <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+            <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+            <Legend wrapperStyle={{ fontSize: 11 }} />
+            <Bar dataKey="Receivables" fill="#10B981" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="Payables" fill="#F59E0B" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+function r2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function ReportExplanation({ report }: { report: ReportPayload }) {
+  const items = buildReportInsights(report);
+  return (
+    <div className="rounded-xl border border-border/70 bg-muted/10 p-4">
+      <div className="flex items-center gap-2">
+        <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Info className="size-4" />
+        </span>
+        <div>
+          <p className="text-[13px] font-semibold">Report Explanation</p>
+          <p className="text-[11px] text-muted-foreground">What these numbers mean and what to do next.</p>
+        </div>
+      </div>
+      <div className="mt-3 space-y-2.5">
+        {items.map((item, i) => (
+          <div key={i} className="rounded-lg border border-border/60 bg-background/70 p-3">
+            <p className="text-[12px] font-medium">{item.title}</p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">{item.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function buildReportInsights(report: ReportPayload): Array<{ title: string; body: string }> {
+  const s = report.summary as Record<string, number | string | null>;
+  if (report.type === 'profit-loss') {
+    const revenue = Number(s.revenue ?? 0);
+    const cogs = Number(s.cogs ?? 0);
+    const gross = Number(s.grossProfit ?? 0);
+    const opex = Number(s.operatingExpenses ?? 0);
+    const net = Number(s.netProfit ?? 0);
+    const grossMargin = revenue > 0 ? (gross / revenue) * 100 : 0;
+    const netMargin = revenue > 0 ? (net / revenue) * 100 : 0;
+    const expenseRows = report.rows
+      .filter((r) => String(r.label ?? '').endsWith('expense') && String(r.label) !== 'Total Operating Expenses')
+      .map((r) => ({ label: String(r.label).replace(/ expense$/, ''), amount: Math.abs(Number(r.amount ?? 0)) }))
+      .sort((a, b) => b.amount - a.amount);
+    const topExpense = expenseRows[0];
+    return [
+      {
+        title: 'Revenue & COGS',
+        body: `Revenue is ${inr(revenue)} (net of GST). COGS is ${inr(cogs)}, which is the direct cost of goods sold in this period. Gross Profit = Revenue − COGS = ${inr(gross)}.`,
+      },
+      {
+        title: 'Margins',
+        body: `Gross margin is ${pct(grossMargin)} and net margin is ${pct(netMargin)}. ${net >= 0 ? 'Positive net profit means the business covered its direct and operating costs.' : 'Negative net profit means expenses/COGS exceeded revenue; review pricing, purchasing, or cost control.'}`,
+      },
+      {
+        title: 'Operating Expenses',
+        body: topExpense
+          ? `Total operating expenses are ${inr(opex)}. The largest expense category is ${topExpense.label} at ${inr(topExpense.amount)}. Track this category closely if you want to improve net profit.`
+          : `Total operating expenses are ${inr(opex)}. No expense category breakdown is available for the selected filter.`,
+      },
+      {
+        title: 'How to read this report',
+        body: 'Use the P&L to judge profitability, not cash. A business can be profitable on paper but still have cash stuck in receivables. Compare this period with previous periods using date presets.',
+      },
+    ];
+  }
+
+  if (report.type === 'sales-register') {
+    const totalSales = Number(s.totalSales ?? 0);
+    const collected = Number(s.totalCollected ?? 0);
+    const outstanding = Number(s.outstanding ?? 0);
+    const count = Number(s.invoiceCount ?? 0);
+    const grossTotal = report.rows.reduce((a, r) => a + Number(r.total ?? 0), 0);
+    const collectionRate = grossTotal > 0 ? (collected / grossTotal) * 100 : 0;
+    const overdueCount = report.rows.filter((r) => String(r.status) === 'overdue').length;
+    return [
+      {
+        title: 'Sales Volume',
+        body: `This register shows ${count} invoice(s) with net sales of ${inr(totalSales)}. Each row represents an invoice with taxable amount, GST, total, paid amount, and balance.`,
+      },
+      {
+        title: 'Collection Health',
+        body: `Collected: ${inr(collected)}. Outstanding: ${inr(outstanding)}. Collection rate is ${pct(collectionRate)} of gross invoice value. ${outstanding > 0 ? 'Outstanding balance means cash is yet to be received; follow up on partial/overdue invoices.' : 'No outstanding balance — collections are fully settled for this view.'}`,
+      },
+      {
+        title: 'Risk Signals',
+        body: overdueCount > 0
+          ? `${overdueCount} invoice(s) are overdue. Prioritize these for follow-up to reduce cash-flow pressure.`
+          : 'No overdue invoices in this filtered view. Keep monitoring due dates and partial payments.',
+      },
+      {
+        title: 'How to read this report',
+        body: 'Use status filters to focus on Paid, Partial, Overdue, or Sent invoices. The Balance column is the amount still receivable for each invoice; exports include the full result set.',
+      },
+    ];
+  }
+
+  if (report.type === 'inventory-valuation') {
+    const assetValue = Number(s.assetValue ?? 0);
+    const dead = Number(s.deadCount ?? 0);
+    const low = Number(s.lowCount ?? 0);
+    const products = Number(s.productCount ?? 0);
+    const top = [...report.rows].sort((a, b) => Number(b.stock_value ?? 0) - Number(a.stock_value ?? 0))[0];
+    return [
+      {
+        title: 'Stock Value Locked',
+        body: `Total stock value is ${inr(assetValue)} across ${products} product(s). This is capital currently sitting in inventory at weighted-average/unit cost.`,
+      },
+      {
+        title: 'Top Value Item',
+        body: top
+          ? `${String(top.name)} has the highest stock value at ${inr(Number(top.stock_value ?? 0))}. High-value items should be monitored for slow movement and overstocking.`
+          : 'No products found in this view.',
+      },
+      {
+        title: 'Stock Health',
+        body: `Low stock: ${low} product(s). Dead stock: ${dead} product(s). Low stock risks missed sales; dead stock locks cash without movement in the selected period.`,
+      },
+      {
+        title: 'How to read this report',
+        body: 'Stock Value uses unit cost × current stock. Retail Value shows potential selling value. Qty In/Out show movement in the selected period; items with no movement and positive stock are flagged as Dead Stock.',
+      },
+    ];
+  }
+
+  // aging
+  const receivables = Number(s.totalReceivables ?? 0);
+  const payables = Number(s.totalPayables ?? 0);
+  const overdue = Number(s.overdue ?? 0);
+  const parties = Number(s.parties ?? 0);
+  const netPosition = receivables - payables;
+  return [
+    {
+      title: 'Receivables vs Payables',
+      body: `Receivables (customers owe you): ${inr(receivables)}. Payables (you owe suppliers): ${inr(payables)}. Net position: ${inr(netPosition)} (${netPosition >= 0 ? 'more coming in than going out' : 'more owed than receivable'}).`,
+    },
+    {
+      title: 'Overdue Risk',
+      body: `Overdue amount across buckets 1-30/31-60/61-90/90+ is ${inr(overdue)}. Older buckets (60+ and 90+) are higher risk and should be prioritized for collection or supplier negotiation.`,
+    },
+    {
+      title: 'Party Coverage',
+      body: `This report covers ${parties} party/parties. Use the Party type filter to view only Customers (receivables) or Suppliers (payables).`,
+    },
+    {
+      title: 'How to read this report',
+      body: 'Current means not yet due. Aging buckets show how long money has been pending. Regularly review 90+ day balances — they often need firm follow-up or provisioning decisions.',
+    },
+  ];
 }
 
 function KpiTile({ kpi }: { kpi: ReportKpi }) {
