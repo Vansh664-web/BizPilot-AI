@@ -26,6 +26,13 @@ export interface ReportKpi {
   kind: 'money' | 'number' | 'percent';
 }
 
+export interface ReportComparison {
+  startDate: string;
+  endDate: string;
+  kpis: ReportKpi[];
+  summary: Record<string, unknown>;
+}
+
 export interface ReportPayload {
   type: ReportType;
   meta: ReportMeta;
@@ -33,6 +40,8 @@ export interface ReportPayload {
   rows: Array<Record<string, unknown>>;
   kpis: ReportKpi[];
   summary: Record<string, unknown>;
+  trend?: Array<Record<string, unknown>>;
+  comparison?: ReportComparison | null;
 }
 
 /** Columns whose sum is meaningless (mixed units, averages, per-unit costs). */
@@ -215,6 +224,26 @@ export async function exportReportExcel(report: ReportPayload): Promise<void> {
     CreatedDate: new Date(),
   };
   XLSX.utils.book_append_sheet(workbook, ws, safeSheetName(meta.title));
+  if (report.trend && report.trend.length > 0) {
+    const trendCols = Object.keys(report.trend[0] ?? { period: '' });
+    const trendAoa = [trendCols, ...report.trend.map((r) => trendCols.map((c) => {
+      const v = r[c];
+      return typeof v === 'number' ? round2(v) : String(v ?? '');
+    }))];
+    const trendWs = XLSX.utils.aoa_to_sheet(trendAoa);
+    XLSX.utils.book_append_sheet(workbook, trendWs, 'Trend Data');
+  }
+  if (report.comparison) {
+    const cmpRows = [['Metric', 'Current', 'Previous', 'Delta', 'Delta %']];
+    for (const k of report.kpis) {
+      const prev = report.comparison.kpis.find((p) => p.label === k.label);
+      const delta = prev ? round2(k.value - prev.value) : '';
+      const deltaPct = prev && Math.abs(prev.value) > 0 ? round2(((k.value - prev.value) / Math.abs(prev.value)) * 100) : '';
+      cmpRows.push([k.label, round2(k.value), prev ? round2(prev.value) : '', delta as any, deltaPct as any]);
+    }
+    const cmpWs = XLSX.utils.aoa_to_sheet(cmpRows);
+    XLSX.utils.book_append_sheet(workbook, cmpWs, 'Comparison');
+  }
   XLSX.writeFile(workbook, reportFileName(report, 'xlsx'), { compression: true });
 }
 
@@ -247,6 +276,157 @@ const NAVY: [number, number, number] = [15, 23, 42];
 const EMERALD: [number, number, number] = [5, 150, 105];
 const SLATE: [number, number, number] = [100, 116, 139];
 const BORDER: [number, number, number] = [226, 232, 240];
+
+type PdfDoc = import('jspdf').jsPDF;
+type RGB = [number, number, number];
+
+function pdfChartTitle(doc: PdfDoc, text: string, x: number, y: number) {
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(...NAVY);
+  doc.text(text, x, y);
+}
+
+function drawPdfLegend(doc: PdfDoc, items: Array<{ label: string; color: RGB }>, x: number, y: number) {
+  let cx = x;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  items.forEach((item) => {
+    doc.setFillColor(...item.color);
+    doc.rect(cx, y - 2.2, 2.8, 2.8, 'F');
+    doc.setTextColor(71, 85, 105);
+    doc.text(item.label, cx + 4, y);
+    cx += doc.getTextWidth(item.label) + 10;
+  });
+}
+
+function drawPdfBarChart(
+  doc: PdfDoc,
+  opts: { x: number; y: number; w: number; h: number; data: Array<{ label: string; value: number; color?: RGB }>; valueFmt?: (v: number) => string },
+) {
+  const { x, y, w, h, data } = opts;
+  const fmt = opts.valueFmt ?? ((v: number) => pdfNumber(v, 'money'));
+  const max = Math.max(1, ...data.map((d) => Math.abs(d.value)));
+  const plotH = h - 14;
+  const baseY = y + plotH;
+  doc.setDrawColor(...BORDER);
+  doc.setLineWidth(0.2);
+  doc.line(x, baseY, x + w, baseY);
+  const slot = w / Math.max(data.length, 1);
+  const barW = Math.min(18, slot * 0.55);
+  data.forEach((d, i) => {
+    const bh = (Math.abs(d.value) / max) * (plotH - 6);
+    const bx = x + i * slot + (slot - barW) / 2;
+    const by = baseY - bh;
+    doc.setFillColor(...(d.color ?? EMERALD));
+    doc.roundedRect(bx, by, barW, Math.max(0.5, bh), 1, 1, 'F');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(5.8);
+    doc.setTextColor(71, 85, 105);
+    const lbl = d.label.length > 10 ? `${d.label.slice(0, 10)}.` : d.label;
+    doc.text(lbl, x + i * slot + slot / 2, baseY + 4.2, { align: 'center' });
+    doc.setFontSize(5.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(fmt(d.value), x + i * slot + slot / 2, Math.max(y + 3, by - 1.5), { align: 'center' });
+  });
+}
+
+function drawPdfLineChart(
+  doc: PdfDoc,
+  opts: { x: number; y: number; w: number; h: number; labels: string[]; series: Array<{ name: string; color: RGB; values: number[] }>; valueFmt?: (v: number) => string },
+) {
+  const { x, y, w, h, labels, series } = opts;
+  const fmt = opts.valueFmt ?? ((v: number) => pdfNumber(v, 'money'));
+  const all = series.flatMap((s) => s.values);
+  const max = Math.max(1, ...all);
+  const min = Math.min(0, ...all);
+  const plotH = h - 14;
+  const plotW = w - 2;
+  const baseY = y + plotH;
+  doc.setDrawColor(...BORDER);
+  doc.line(x, baseY, x + w, baseY);
+  const step = labels.length > 1 ? plotW / (labels.length - 1) : plotW;
+  labels.forEach((l, i) => {
+    const lx = x + (labels.length > 1 ? i * step : plotW / 2);
+    doc.setFontSize(5.5);
+    doc.setTextColor(100, 116, 139);
+    const lbl = l.length > 8 ? `${l.slice(0, 8)}` : l;
+    doc.text(lbl, lx, baseY + 4.2, { align: 'center' });
+  });
+  series.forEach((s) => {
+    doc.setDrawColor(...s.color);
+    doc.setLineWidth(0.7);
+    s.values.forEach((v, i) => {
+      if (i === 0) return;
+      const x1 = x + (i - 1) * step;
+      const x2 = x + i * step;
+      const y1 = baseY - ((s.values[i - 1] - min) / (max - min || 1)) * (plotH - 4);
+      const y2 = baseY - ((v - min) / (max - min || 1)) * (plotH - 4);
+      doc.line(x1, y1, x2, y2);
+    });
+  });
+  doc.setFontSize(5.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(fmt(max), x, y + 3);
+}
+
+function trendLabel(period: string): string {
+  if (/^\d{4}-\d{2}$/.test(period)) {
+    const [y, m] = period.split('-').map(Number);
+    return new Date(y, (m ?? 1) - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) return new Date(`${period}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return period.replace(/_/g, ' ');
+}
+
+function buildPdfCharts(report: ReportPayload) {
+  const trend = report.trend ?? [];
+  if (report.type === 'profit-loss') {
+    const s = report.summary as Record<string, number>;
+    return {
+      primary: { kind: 'bar' as const, title: 'Profit & Loss Overview', data: [
+        { label: 'Revenue', value: Number(s.revenue ?? 0), color: [16,185,129] as RGB },
+        { label: 'COGS', value: Number(s.cogs ?? 0), color: [245,158,11] as RGB },
+        { label: 'Gross', value: Number(s.grossProfit ?? 0), color: [56,189,248] as RGB },
+        { label: 'OpEx', value: Number(s.operatingExpenses ?? 0), color: [239,68,68] as RGB },
+        { label: 'Net', value: Number(s.netProfit ?? 0), color: Number(s.netProfit ?? 0) >= 0 ? [16,185,129] as RGB : [239,68,68] as RGB },
+      ]},
+      trend: trend.length ? { kind: 'line' as const, title: 'P&L Trend', labels: trend.map((t) => trendLabel(String(t.period ?? ''))), series: [
+        { name: 'Revenue', color: [16,185,129] as RGB, values: trend.map((t) => Number(t.revenue ?? 0)) },
+        { name: 'Net Profit', color: [56,189,248] as RGB, values: trend.map((t) => Number(t.netProfit ?? 0)) },
+      ]} : null,
+    };
+  }
+  if (report.type === 'sales-register') {
+    const statusMap = new Map<string, number>();
+    report.rows.forEach((r) => { const k = String(r.status ?? 'unknown'); statusMap.set(k, (statusMap.get(k) ?? 0) + 1); });
+    return {
+      primary: { kind: 'bar' as const, title: 'Invoices by Status', data: [...statusMap.entries()].map(([k, v], i) => ({ label: k, value: v, color: ([[56,189,248],[16,185,129],[245,158,11],[239,68,68],[100,116,139]] as RGB[])[i % 5] })) },
+      trend: trend.length ? { kind: 'line' as const, title: 'Sales Trend', labels: trend.map((t) => trendLabel(String(t.period ?? ''))), series: [
+        { name: 'Sales', color: [16,185,129] as RGB, values: trend.map((t) => Number(t.sales ?? 0)) },
+        { name: 'Collected', color: [56,189,248] as RGB, values: trend.map((t) => Number(t.collected ?? 0)) },
+      ]} : null,
+    };
+  }
+  if (report.type === 'inventory-valuation') {
+    const top = [...report.rows].sort((a, b) => Number(b.stock_value ?? 0) - Number(a.stock_value ?? 0)).slice(0, 5);
+    return {
+      primary: { kind: 'bar' as const, title: 'Top Products by Stock Value', data: top.map((r, i) => ({ label: String(r.name ?? '').slice(0, 10), value: Number(r.stock_value ?? 0), color: ([[56,189,248],[16,185,129],[245,158,11],[139,92,246],[100,116,139]] as RGB[])[i % 5] })) },
+      trend: trend.length ? { kind: 'line' as const, title: 'Stock Movement Trend', labels: trend.map((t) => trendLabel(String(t.period ?? ''))), series: [
+        { name: 'Qty In', color: [16,185,129] as RGB, values: trend.map((t) => Number(t.qtyIn ?? 0)) },
+        { name: 'Qty Out', color: [245,158,11] as RGB, values: trend.map((t) => Number(t.qtyOut ?? 0)) },
+      ], valueFmt: (v: number) => pdfNumber(v, 'number') } : null,
+    };
+  }
+  const agingData = (trend.length ? trend : []).map((t) => ({ label: trendLabel(String(t.period ?? '')), receivables: Number(t.receivables ?? 0), payables: Number(t.payables ?? 0) }));
+  return {
+    primary: { kind: 'bar' as const, title: 'Receivables vs Payables by Bucket', data: agingData.flatMap((d) => [
+      { label: `${d.label} R`, value: d.receivables, color: [16,185,129] as RGB },
+      { label: `${d.label} P`, value: d.payables, color: [245,158,11] as RGB },
+    ]) },
+    trend: null,
+  };
+}
 
 export async function exportReportPdf(report: ReportPayload): Promise<void> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
@@ -320,6 +500,53 @@ export async function exportReportPdf(report: ReportPayload): Promise<void> {
       doc.text(value, x + 4, boxY + 12.8);
     });
     y += Math.ceil(kpis.length / perRow) * 20 + 4;
+  }
+
+  // Visual summary charts
+  const charts = buildPdfCharts(report);
+  const chartBlockH = 52;
+  if (y + chartBlockH + 20 > pageHeight - 20) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...NAVY);
+  doc.text('Visual Summary', margin, y);
+  y += 3;
+  const chartGap = 6;
+  const chartW = charts.trend ? (contentWidth - chartGap) / 2 : contentWidth;
+  pdfChartTitle(doc, charts.primary.title, margin, y + 5);
+  if (charts.primary.kind === 'bar') {
+    drawPdfBarChart(doc, { x: margin, y: y + 7, w: chartW, h: chartBlockH - 8, data: charts.primary.data.slice(0, 8) });
+  }
+  if (charts.trend) {
+    const tx = margin + chartW + chartGap;
+    pdfChartTitle(doc, charts.trend.title, tx, y + 5);
+    drawPdfLineChart(doc, { x: tx, y: y + 7, w: chartW, h: chartBlockH - 8, labels: charts.trend.labels, series: charts.trend.series, valueFmt: (charts.trend as any).valueFmt });
+    drawPdfLegend(doc, charts.trend.series.map((s) => ({ label: s.name, color: s.color })), tx, y + chartBlockH + 1);
+  }
+  y += chartBlockH + 8;
+
+  // Comparison summary
+  if (report.comparison) {
+    if (y + 16 > pageHeight - 20) { doc.addPage(); y = 18; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...NAVY);
+    doc.text(`Comparison vs previous period (${formatDate(report.comparison.startDate)} - ${formatDate(report.comparison.endDate)})`, margin, y);
+    y += 4;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(71, 85, 105);
+    const cmpText = report.kpis.map((k) => {
+      const prev = report.comparison?.kpis.find((p) => p.label === k.label);
+      if (!prev) return `${k.label}: ${formatKpiPdf(k)}`;
+      const delta = k.value - prev.value;
+      const sign = delta > 0 ? '+' : '';
+      const d = k.kind === 'money' ? `${sign}Rs ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(delta)}` : k.kind === 'percent' ? `${sign}${delta.toFixed(1)}%` : `${sign}${delta.toFixed(0)}`;
+      return `${k.label}: ${formatKpiPdf(k)} (${d})`;
+    }).join('   |   ');
+    const cmpLines = doc.splitTextToSize(cmpText, contentWidth);
+    doc.text(cmpLines, margin, y);
+    y += cmpLines.length * 3.8 + 4;
   }
 
   const head = [columns.map((column) => column.label.replace(/₹/g, 'Rs.'))];

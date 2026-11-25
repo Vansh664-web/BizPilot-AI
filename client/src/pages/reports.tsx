@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   AlertTriangle,
@@ -12,15 +12,20 @@ import {
   Package,
   RefreshCw,
   ScrollText,
+  TrendingDown,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
   Legend,
+  Line,
+  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -135,6 +140,7 @@ export function ReportsPage() {
   const [type, setType] = useState<ReportType>('profit-loss');
   const [range, setRange] = useState(() => ({ start: fiscalYearStart(), end: today() }));
   const [category, setCategory] = useState('');
+  const [rowFilter, setRowFilter] = useState('');
   const [report, setReport] = useState<ReportPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -200,6 +206,7 @@ export function ReportsPage() {
   const selectReport = (next: ReportType) => {
     setType(next);
     setCategory('');
+    setRowFilter('');
   };
 
   const runExport = async (format: 'excel' | 'pdf') => {
@@ -416,20 +423,32 @@ export function ReportsPage() {
 
           {report && report.kpis.length > 0 && (
             <div className="grid gap-2 border-b border-border/70 p-3 sm:grid-cols-2 xl:grid-cols-4">
-              {report.kpis.map((kpi) => (
-                <KpiTile key={kpi.label} kpi={kpi} />
-              ))}
+              {report.kpis.map((kpi) => {
+                const prev = report.comparison?.kpis?.find((k) => k.label === kpi.label);
+                return <KpiTile key={kpi.label} kpi={kpi} previous={prev} comparison={report.comparison} />;
+              })}
             </div>
           )}
 
-          {report && report.rows.length > 0 && <ReportVisuals report={report} />}
+          {report && report.rows.length > 0 && (
+            <ReportVisuals
+              report={report}
+              onDrilldown={(filter) => {
+                if (filter.kind === 'category') { setCategory(filter.value); setRowFilter(''); }
+                else if (filter.kind === 'row') { setRowFilter(filter.value); }
+                else if (filter.kind === 'clear') { setRowFilter(''); }
+              }}
+            />
+          )}
 
           {loading && !report ? (
             <PreviewSkeleton />
           ) : report ? (
             <ReportTable
               report={report}
-              onReset={() => { setCategory(''); setRange({ start: fiscalYearStart(), end: today() }); }}
+              rowFilter={rowFilter}
+              onClearRowFilter={() => setRowFilter('')}
+              onReset={() => { setCategory(''); setRowFilter(''); setRange({ start: fiscalYearStart(), end: today() }); }}
             />
           ) : (
             !error && (
@@ -455,16 +474,21 @@ export function ReportsPage() {
 
 const CHART_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#EF4444', '#8B5CF6', '#64748B'];
 
-function ReportVisuals({ report }: { report: ReportPayload }) {
+type Drilldown = { kind: 'category' | 'row' | 'clear'; value: string };
+
+function ReportVisuals({ report, onDrilldown }: { report: ReportPayload; onDrilldown: (d: Drilldown) => void }) {
   return (
-    <div className="grid gap-3 border-b border-border/70 p-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-      <ReportChart report={report} />
-      <ReportExplanation report={report} />
+    <div className="space-y-3 border-b border-border/70 p-3">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <ReportChart report={report} onDrilldown={onDrilldown} />
+        <ReportExplanation report={report} />
+      </div>
+      {report.trend && report.trend.length > 0 && <ReportTrendChart report={report} />}
     </div>
   );
 }
 
-function ReportChart({ report }: { report: ReportPayload }) {
+function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldown: (d: Drilldown) => void }) {
   const tooltipStyle = {
     background: 'var(--color-card)',
     border: '1px solid var(--color-border)',
@@ -511,7 +535,22 @@ function ReportChart({ report }: { report: ReportPayload }) {
             <div className="mt-2 h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={expenses} dataKey="value" nameKey="name" innerRadius={55} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                  <Pie
+                    data={expenses}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={55}
+                    outerRadius={80}
+                    paddingAngle={2}
+                    stroke="none"
+                    isAnimationActive={false}
+                    onClick={(d) => {
+                      const label = String((d as any)?.name ?? '');
+                      const match = EXPENSE_CATEGORIES.find((c) => c.label.toLowerCase() === label.toLowerCase());
+                      if (match) onDrilldown({ kind: 'category', value: match.value });
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
                     {expenses.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                   </Pie>
                   <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
@@ -534,7 +573,7 @@ function ReportChart({ report }: { report: ReportPayload }) {
       cur.total += Number(row.total ?? 0);
       statusCounts.set(status, cur);
     }
-    const statusData = [...statusCounts.values()].map((s) => ({ name: s.status.replace(/\b\w/g, (c) => c.toUpperCase()), count: s.count, total: s.total }));
+    const statusData = [...statusCounts.values()].map((s) => ({ raw: s.status, name: s.status.replace(/\b\w/g, (c) => c.toUpperCase()), count: s.count, total: s.total }));
     const s = report.summary as Record<string, number>;
     const collectionData = [
       { name: 'Collected', value: Number(s.totalCollected ?? 0), fill: '#10B981' },
@@ -554,7 +593,15 @@ function ReportChart({ report }: { report: ReportPayload }) {
                   <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" name="Invoices" fill="#38BDF8" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                  <Bar
+                  dataKey="count"
+                  name="Invoices"
+                  fill="#38BDF8"
+                  radius={[6, 6, 0, 0]}
+                  isAnimationActive={false}
+                  style={{ cursor: 'pointer' }}
+                  onClick={(d: any) => { if (d?.raw) onDrilldown({ kind: 'category', value: String(d.raw) }); }}
+                />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -614,7 +661,18 @@ function ReportChart({ report }: { report: ReportPayload }) {
             <div className="h-[230px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={statusData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                  <Pie
+                    data={statusData}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={55}
+                    outerRadius={80}
+                    paddingAngle={2}
+                    stroke="none"
+                    isAnimationActive={false}
+                    style={{ cursor: 'pointer' }}
+                    onClick={(d: any) => { if (d?.name) onDrilldown({ kind: 'row', value: String(d.name) }); }}
+                  >
                     {statusData.map((d) => <Cell key={d.name} fill={statusColor[d.name] ?? '#64748B'} />)}
                   </Pie>
                   <Tooltip contentStyle={tooltipStyle} />
@@ -658,8 +716,8 @@ function ReportChart({ report }: { report: ReportPayload }) {
             <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
             <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="Receivables" fill="#10B981" radius={[6, 6, 0, 0]} isAnimationActive={false} />
-            <Bar dataKey="Payables" fill="#F59E0B" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="Receivables" fill="#10B981" radius={[6, 6, 0, 0]} isAnimationActive={false} style={{ cursor: 'pointer' }} onClick={() => onDrilldown({ kind: 'category', value: 'customer' })} />
+            <Bar dataKey="Payables" fill="#F59E0B" radius={[6, 6, 0, 0]} isAnimationActive={false} style={{ cursor: 'pointer' }} onClick={() => onDrilldown({ kind: 'category', value: 'supplier' })} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -669,6 +727,102 @@ function ReportChart({ report }: { report: ReportPayload }) {
 
 function r2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function trendLabel(period: string): string {
+  if (/^\d{4}-\d{2}$/.test(period)) {
+    const [y, m] = period.split('-').map(Number);
+    return new Date(y, (m ?? 1) - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
+    return new Date(`${period}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  }
+  return period.replace(/_/g, ' ');
+}
+
+function ReportTrendChart({ report }: { report: ReportPayload }) {
+  const tooltipStyle = { background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 12, fontSize: 12 };
+  const data = (report.trend ?? []).map((t) => ({ ...t, label: trendLabel(String(t.period ?? '')) }));
+  if (data.length === 0) return null;
+
+  const wrap = (title: string, subtitle: string, chart: ReactNode) => (
+    <div className="rounded-xl border border-border/70 bg-card p-4">
+      <p className="text-[13px] font-semibold">{title}</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>
+      <div className="mt-3 h-[280px]">{chart}</div>
+    </div>
+  );
+
+  if (report.type === 'profit-loss') {
+    return wrap('Profit & Loss Trend', 'Monthly movement of revenue, costs, expenses, and net profit across the selected period.', (
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 11 }} />
+          <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#10B981" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="cogs" name="COGS" stroke="#F59E0B" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="expenses" name="Expenses" stroke="#EF4444" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="netProfit" name="Net Profit" stroke="#38BDF8" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    ));
+  }
+
+  if (report.type === 'sales-register') {
+    return wrap('Sales & Collection Trend', 'Daily sales, collections, and outstanding movement. Use this to spot collection gaps and sales spikes.', (
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <defs>
+            <linearGradient id="salesTrend" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10B981" stopOpacity={0.25} /><stop offset="100%" stopColor="#10B981" stopOpacity={0} /></linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 11 }} />
+          <Area type="monotone" dataKey="sales" name="Net Sales" stroke="#10B981" fill="url(#salesTrend)" strokeWidth={2} isAnimationActive={false} />
+          <Line type="monotone" dataKey="collected" name="Collected" stroke="#38BDF8" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="outstanding" name="Outstanding" stroke="#F59E0B" strokeWidth={2} dot={false} isAnimationActive={false} />
+        </AreaChart>
+      </ResponsiveContainer>
+    ));
+  }
+
+  if (report.type === 'inventory-valuation') {
+    return wrap('Stock Movement Trend', 'Daily quantity in vs quantity out for the selected period. Persistent high outflow with low inflow may signal replenishment risk.', (
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+          <YAxis tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+          <Tooltip contentStyle={tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 11 }} />
+          <Bar dataKey="qtyIn" name="Qty In" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="qtyOut" name="Qty Out" fill="#F59E0B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    ));
+  }
+
+  // aging - bucket comparison already visual; show as labeled trend
+  const agingLabels: Record<string, string> = { current: 'Current', days_1_30: '1-30d', days_31_60: '31-60d', days_61_90: '61-90d', days_90_plus: '90+d' };
+  const agingData = data.map((d) => ({ ...d, label: agingLabels[String((d as any).period)] ?? String((d as any).period) }));
+  return wrap('Aging Exposure Trend', 'Receivables and payables exposure across aging buckets. Larger right-side buckets indicate higher collection/payment risk.', (
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={agingData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
+        <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+        <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+        <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
+        <Legend wrapperStyle={{ fontSize: 11 }} />
+        <Line type="monotone" dataKey="receivables" name="Receivables" stroke="#10B981" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+        <Line type="monotone" dataKey="payables" name="Payables" stroke="#F59E0B" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+      </LineChart>
+    </ResponsiveContainer>
+  ));
 }
 
 function ReportExplanation({ report }: { report: ReportPayload }) {
@@ -817,36 +971,94 @@ function buildReportInsights(report: ReportPayload): Array<{ title: string; body
   ];
 }
 
-function KpiTile({ kpi }: { kpi: ReportKpi }) {
+function KpiTile({
+  kpi,
+  previous,
+  comparison,
+}: {
+  kpi: ReportKpi;
+  previous?: ReportKpi;
+  comparison?: ReportPayload['comparison'];
+}) {
   const value =
     kpi.kind === 'money' ? inr(kpi.value) : kpi.kind === 'percent' ? pct(kpi.value) : qty(kpi.value);
+  const delta = previous ? kpi.value - previous.value : null;
+  const deltaPct = previous && Math.abs(previous.value) > 0 ? (delta! / Math.abs(previous.value)) * 100 : null;
+  const positiveIsGood = !/cogs|expense|outstanding|overdue|payable|dead|low stock/i.test(kpi.label);
+  const direction = delta === null ? 'flat' : delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
+  const good = direction === 'flat' ? null : positiveIsGood ? direction === 'up' : direction === 'down';
+  const deltaText =
+    delta === null
+      ? null
+      : kpi.kind === 'money'
+        ? `${delta > 0 ? '+' : delta < 0 ? '-' : ''}${inrCompact(Math.abs(delta))}`
+        : kpi.kind === 'percent'
+          ? `${delta > 0 ? '+' : ''}${pct(delta)}`
+          : `${delta > 0 ? '+' : ''}${qty(delta)}`;
+
   return (
     <div className="rounded-lg border border-border/70 bg-muted/15 px-3 py-2.5">
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
         {kpi.label}
       </p>
       <p className="num mt-1 text-[17px] font-semibold tracking-tight">{value}</p>
+      {delta !== null && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-[11px]">
+          <span
+            className={cn(
+              'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-medium',
+              good === null ? 'bg-muted text-muted-foreground' : good ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive',
+            )}
+          >
+            {direction === 'up' ? <TrendingUp className="size-3" /> : direction === 'down' ? <TrendingDown className="size-3" /> : null}
+            {deltaText}
+            {deltaPct !== null ? ` (${deltaPct > 0 ? '+' : ''}${pct(deltaPct)})` : ''}
+          </span>
+          {comparison && (
+            <span className="truncate text-muted-foreground">vs prev period</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function ReportTable({ report, onReset }: { report: ReportPayload; onReset: () => void }) {
-  const totals = useMemo(() => computeReportTotals(report), [report]);
-  const visibleRows = report.rows.slice(0, PREVIEW_LIMIT);
-  const hiddenCount = report.rows.length - visibleRows.length;
+function ReportTable({
+  report,
+  rowFilter,
+  onClearRowFilter,
+  onReset,
+}: {
+  report: ReportPayload;
+  rowFilter: string;
+  onClearRowFilter: () => void;
+  onReset: () => void;
+}) {
+  const filteredRows = useMemo(() => {
+    if (!rowFilter) return report.rows;
+    const needle = rowFilter.toLowerCase();
+    return report.rows.filter((r) =>
+      [r.status, r.contact_type, r.category, r.party, r.customer, r.name, r.label]
+        .some((v) => String(v ?? '').toLowerCase() === needle),
+    );
+  }, [report.rows, rowFilter]);
+  const filteredReport = useMemo(() => ({ ...report, rows: filteredRows }), [report, filteredRows]);
+  const totals = useMemo(() => computeReportTotals(filteredReport), [filteredReport]);
+  const visibleRows = filteredRows.slice(0, PREVIEW_LIMIT);
+  const hiddenCount = filteredRows.length - visibleRows.length;
 
-  if (report.rows.length === 0) {
+  if (filteredRows.length === 0) {
     return (
       <div className="grid min-h-[240px] place-items-center p-6 text-center">
         <div>
           <FileText className="mx-auto size-7 text-muted-foreground" />
-          <p className="mt-2 text-sm font-medium">Nothing to report for this period</p>
+          <p className="mt-2 text-sm font-medium">{rowFilter ? 'No rows match this chart filter' : 'Nothing to report for this period'}</p>
           <p className="mt-1 text-[12px] text-muted-foreground">
-            Try a wider date range or clear the category filter.
+            {rowFilter ? `Filter: ${rowFilter}. Clear it to see all rows.` : 'Try a wider date range or clear the category filter.'}
           </p>
-          <Button size="sm" variant="outline" className="mt-3" onClick={onReset}>
+          <Button size="sm" variant="outline" className="mt-3" onClick={rowFilter ? onClearRowFilter : onReset}>
             <RefreshCw className="size-3.5" />
-            Reset filters
+            {rowFilter ? 'Clear chart filter' : 'Reset filters'}
           </Button>
         </div>
       </div>
@@ -855,6 +1067,15 @@ function ReportTable({ report, onReset }: { report: ReportPayload; onReset: () =
 
   return (
     <div>
+      {rowFilter && (
+        <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2 text-[11px]">
+          <span className="text-muted-foreground">Chart filter:</span>
+          <Badge variant="info">{rowFilter}</Badge>
+          <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={onClearRowFilter}>
+            Clear
+          </Button>
+        </div>
+      )}
       <div className="max-h-[560px] overflow-auto">
         <Table className={cn('w-full', report.columns.length > 8 ? 'min-w-[1080px]' : 'min-w-[680px]')}>
           <TableHeader>
@@ -914,8 +1135,9 @@ function ReportTable({ report, onReset }: { report: ReportPayload; onReset: () =
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 px-3 py-2 text-[11px] text-muted-foreground">
         <span>
-          Showing {visibleRows.length.toLocaleString('en-IN')} of {report.rows.length.toLocaleString('en-IN')} rows
-          {hiddenCount > 0 ? ` · ${hiddenCount.toLocaleString('en-IN')} more in exports` : ''}
+          Showing {visibleRows.length.toLocaleString('en-IN')} of {filteredRows.length.toLocaleString('en-IN')} rows
+          {rowFilter ? ` (filtered from ${report.rows.length.toLocaleString('en-IN')})` : ''}
+          {hiddenCount > 0 ? ` · ${hiddenCount.toLocaleString('en-IN')} more in preview` : ''}
         </span>
         <span>{report.meta.category === 'All' ? 'All categories' : formatReportCell(report.meta.category, { key: 'category', label: 'Category' })}</span>
       </div>
