@@ -48,6 +48,7 @@ export function OnboardingPage() {
   const [gstin, setGstin] = useState('');
   const [state, setState] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<{ code?: string; message?: string }>({});
 
   // Onboarding requires a live session and applies to the first or any new business.
@@ -61,12 +62,13 @@ export function OnboardingPage() {
   if (trimmedName.length < 2) errors.push({ field: 'name', message: 'Business name must have at least 2 characters.' });
   if (!isValidGstin(gstin)) errors.push({ field: 'gstin', message: 'GSTIN should be 15 characters (e.g. 07ABCDE1234F1Z5).' });
   const fieldErrors = {
-    name: errors.find((e) => e.field === 'name')?.message ?? null,
-    gstin: errors.find((e) => e.field === 'gstin')?.message ?? null,
+    name: submitted ? errors.find((e) => e.field === 'name')?.message ?? null : null,
+    gstin: submitted ? errors.find((e) => e.field === 'gstin')?.message ?? null : null,
   };
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setSubmitted(true);
     if (errors.length || submitting) return;
     setSubmitting(true);
     setResult({});
