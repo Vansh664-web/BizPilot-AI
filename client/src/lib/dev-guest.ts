@@ -1872,7 +1872,17 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
         transcript,
       }).json() as Promise<T>;
 
-      if (!transcript) return reply(lang === 'en' ? 'I did not catch that. Please try again.' : 'Mujhe aapki baat samajh nahi aayi. Kripya dobara boliye.', 'No command received.');
+      if (!transcript) {
+        if (b.audioBase64) {
+          return reply(
+            lang === 'en'
+              ? 'I received your voice message. Guest demo mode supports typed commands and browser speech recognition; live audio transcription needs the real backend. Please type your command or try again.'
+              : 'Mujhe aapka voice message mila. Guest demo me typed commands aur browser speech recognition support hota hai; live audio transcription ke liye real backend chahiye. Kripya command type karein ya dobara bolein.',
+            'Voice audio received in guest demo mode. Live Gemini audio transcription is available when signed in with the real backend configured.',
+          );
+        }
+        return reply(lang === 'en' ? 'I did not catch that. Please try again.' : 'Mujhe aapki baat samajh nahi aayi. Kripya dobara boliye.', 'No command received.');
+      }
 
       // Navigation
       if (/(dashboard|home|overview|डैशबोर्ड)/i.test(lower)) { ui_commands.push({ type: 'navigate', payload: { route: '/app/dashboard' } }); executed_actions.push({ type: 'navigate', label: 'Navigated to dashboard', status: 'ok' }); return reply(lang === 'en' ? 'Opening dashboard.' : 'Dashboard khol raha hoon.', 'Navigated to dashboard.'); }
