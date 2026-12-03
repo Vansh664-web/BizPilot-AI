@@ -2,25 +2,41 @@ import * as React from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
+import { SoundManager } from '@/lib/sound-manager';
+
+function attachRipple(e: React.MouseEvent<HTMLElement>) {
+  const target = e.currentTarget as HTMLElement;
+  if (target.dataset.noRipple) return;
+  const rect = target.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height) * 2;
+  const ripple = document.createElement('span');
+  ripple.className = 'btn-ripple';
+  ripple.style.width = `${size}px`;
+  ripple.style.height = `${size}px`;
+  ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+  ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+  target.appendChild(ripple);
+  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+}
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
+  "relative overflow-hidden inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium outline-none transition-all duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 active:scale-[0.98] hover:scale-[1.02]",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-sm shadow-primary/20 hover:bg-primary/90',
+        default: 'gradient-primary text-white shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/30 hover:brightness-110',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        outline: 'border border-border bg-card text-foreground shadow-xs hover:bg-muted',
-        ghost: 'text-foreground hover:bg-muted',
+        outline: 'border border-border bg-card/60 backdrop-blur-sm text-foreground shadow-xs hover:bg-muted hover:border-primary/20',
+        ghost: 'text-foreground hover:bg-muted/80 hover:scale-100 active:scale-100',
         destructive:
           'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 focus-visible:ring-destructive/30',
-        link: 'text-primary underline-offset-4 hover:underline',
+        link: 'text-primary underline-offset-4 hover:underline hover:scale-100 active:scale-100',
       },
       size: {
         default: 'h-10 px-4 py-2',
-        sm: 'h-8 gap-1.5 rounded-md px-3 text-xs',
+        sm: 'h-8 gap-1.5 rounded-lg px-3 text-xs',
         lg: 'h-11 rounded-xl px-6 text-[15px]',
-        icon: 'size-10',
+        icon: 'size-10 rounded-xl hover:scale-100 active:scale-95',
       },
     },
     defaultVariants: {
@@ -37,13 +53,21 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, onClick, onMouseEnter, ...props }, ref) => {
     const Comp = asChild ? Slot : 'button';
     return (
       <Comp
         ref={ref}
         data-slot="button"
         className={cn(buttonVariants({ variant, size }), className)}
+        onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => {
+          if (!asChild && variant === 'default') SoundManager.play('hover');
+          onMouseEnter?.(e);
+        }}
+        onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+          if (!asChild) attachRipple(e);
+          onClick?.(e);
+        }}
         {...props}
       />
     );

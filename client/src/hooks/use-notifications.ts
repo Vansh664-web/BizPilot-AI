@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import { SoundManager } from '@/lib/sound-manager';
 
 export interface NotificationItem {
   id: string;
@@ -13,12 +14,18 @@ export interface NotificationItem {
 export function useNotifications() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const prevCount = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiFetch<{ items: NotificationItem[]; unread: number }>('/notifications');
-      setItems(Array.isArray(res.items) ? res.items : []);
+      const next = Array.isArray(res.items) ? res.items : [];
+      setItems(next);
+      if (prevCount.current !== null && next.length > prevCount.current) {
+        SoundManager.play('notification');
+      }
+      prevCount.current = next.length;
     } catch {
       setItems([]);
     } finally {

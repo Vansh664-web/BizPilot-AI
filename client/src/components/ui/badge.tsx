@@ -24,8 +24,25 @@ const badgeVariants = cva(
 
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {}
+    VariantProps<typeof badgeVariants> {
+  dot?: boolean;
+}
 
-export function Badge({ className, variant, ...props }: BadgeProps) {
-  return <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />;
+const dotColor: Record<string, string> = {
+  default: 'bg-primary',
+  secondary: 'bg-muted-foreground',
+  outline: 'bg-muted-foreground',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-destructive',
+  info: 'bg-info',
+};
+
+export function Badge({ className, variant = 'default', dot = false, children, ...props }: BadgeProps) {
+  return (
+    <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props}>
+      {dot ? <span className={cn('size-1.5 shrink-0 rounded-full', dotColor[variant ?? 'default'] ?? 'bg-primary')} /> : null}
+      {children}
+    </span>
+  );
 }

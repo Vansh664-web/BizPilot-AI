@@ -42,7 +42,7 @@ export function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
     <tr
       data-slot="table-row"
       className={cn(
-        'border-b border-border/70 transition-colors hover:bg-muted/45 data-[state=selected]:bg-muted',
+        'border-b border-border/60 transition-colors duration-150 hover:bg-primary/[0.04] data-[state=selected]:bg-muted even:bg-muted/[0.15]',
         className,
       )}
       {...props}
@@ -55,7 +55,7 @@ export function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
     <th
       data-slot="table-head"
       className={cn(
-        'h-10 whitespace-nowrap px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground',
+        'sticky top-0 z-[1] h-11 whitespace-nowrap bg-card/95 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground backdrop-blur-sm',
         className,
       )}
       {...props}

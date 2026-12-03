@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
 import { ThemeProvider } from '@/hooks/use-theme';
 import { VoiceActionProvider } from '@/components/voice/VoiceActionProvider';
+import { SettingsPage } from '@/pages/settings';
 
 const LoginPage = lazy(() => import('@/pages/auth/login').then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import('@/pages/auth/signup').then((m) => ({ default: m.SignupPage })));
@@ -74,6 +75,9 @@ export default function App() {
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
+              <Route path="purchases" element={<ModulePlaceholder moduleKey="purchases" />} />
+              <Route path="suppliers" element={<ModulePlaceholder moduleKey="suppliers" />} />
+              <Route path="invoices" element={<TransactionsPage />} />
               <Route path="transactions" element={<TransactionsPage />} />
               <Route path="finance" element={<FinancePage />} />
               <Route path="clients" element={<ClientsPage />} />
@@ -84,7 +88,7 @@ export default function App() {
               <Route path="operator" element={<OperatorPage />} />
               <Route path="ai-assistant" element={<AiAssistantPage />} />
               <Route path="reports" element={<ReportsPage />} />
-              <Route path="settings" element={<ModulePlaceholder moduleKey="settings" />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
 
             <Route path="*" element={<NotFoundPage />} />

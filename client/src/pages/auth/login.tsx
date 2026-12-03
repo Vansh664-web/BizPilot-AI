@@ -3,199 +3,218 @@ import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthShell } from '@/pages/auth/auth-shell';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { useAuth, type AuthErrorField } from '@/hooks/use-auth';
+import { useAuth } from '@/hooks/use-auth';
+import { useSound } from '@/hooks/use-sound';
+import { cn } from '@/lib/utils';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function isValidEmail(email: string): boolean {
-  return EMAIL_RE.test(email.trim().toLowerCase());
-}
-
-function formErrorMessage(code?: string): string | null {
-  switch (code) {
-    case 'INVALID_CREDENTIALS':
-      return 'The email or password you entered is incorrect. Try again.';
-    case 'INVALID_EMAIL':
-      return 'Enter a valid email address.';
-    default:
-      return code ? 'Something went wrong. Please try again.' : null;
-  }
-}
 
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const autoGuestRef = useRef(false);
-  const { isSupabaseConfigured, isGuestModeAvailable, isLoading, signIn, signInAsGuest } = useAuth();
+  const { isGuestModeAvailable, isLoading, signIn, signInAsGuest } = useAuth();
+  const { play } = useSound();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ code?: string; message?: string; field?: AuthErrorField } | null>(null);
+  const [result, setResult] = useState<{ code?: string; message?: string; field?: string } | null>(null);
+  const [shake, setShake] = useState(false);
 
   const emailTrimmed = email.trim();
-  const serverError = result?.field === 'form' ? result.message : null;
-  const fieldErrors = {
-    email: result?.field === 'email' ? result.message : (!EMAIL_RE.test(emailTrimmed) && emailTrimmed ? 'Enter a valid email address.' : null),
-    password: result?.field === 'password' ? result.message : (password.length < 8 && password ? 'Password must be at least 8 characters.' : null),
+  const emailValid = EMAIL_RE.test(emailTrimmed);
+
+  const triggerShake = () => {
+    setShake(true);
+    window.setTimeout(() => setShake(false), 450);
   };
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting || !isValidEmail(emailTrimmed)) {
-      if (!isValidEmail(emailTrimmed) && !result?.message) {
-        setResult({ code: 'INVALID_EMAIL', message: 'Enter a valid email address.', field: 'email' });
-      }
+    if (submitting) return;
+    if (!emailValid) {
+      setResult({ code: 'INVALID_EMAIL', message: 'Enter a valid email address.', field: 'email' });
+      play('error');
+      triggerShake();
       return;
     }
     setSubmitting(true);
-    setResult({});
+    setResult(null);
     const outcome = await signIn(emailTrimmed, password);
     setSubmitting(false);
     if (outcome.ok) {
+      play('login');
       navigate('/app/dashboard', { replace: true });
       return;
     }
     setResult({ code: outcome.code, message: outcome.message, field: outcome.field });
+    play('error');
+    triggerShake();
   };
 
   const enterGuest = async () => {
     const outcome = await signInAsGuest();
-    if (outcome.ok) navigate('/app/dashboard', { replace: true });
-    else setResult({ code: outcome.code, message: outcome.message });
+    if (outcome.ok) {
+      play('login');
+      navigate('/app/dashboard', { replace: true });
+    } else {
+      setResult({ code: outcome.code, message: outcome.message });
+      play('error');
+    }
   };
 
-  // Developer shortcut: /login?guest=1 enters the guest preview immediately.
   useEffect(() => {
-    if (
-      searchParams.get('guest') === '1' &&
-      isGuestModeAvailable &&
-      !autoGuestRef.current
-    ) {
+    if (searchParams.get('guest') === '1' && isGuestModeAvailable && !autoGuestRef.current) {
       autoGuestRef.current = true;
       void enterGuest();
     }
-  }, [searchParams, isGuestModeAvailable, enterGuest]);
+  }, [searchParams, isGuestModeAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) return null;
 
+  const fieldError = (field: string) => (result?.field === field ? result.message : null);
+  const formError = result?.field === 'form' ? result.message : (result && !result.field ? result.message : null);
+
   return (
-    <AuthShell title="Sign in to BizPilot" description="Email and password only. No ads, no tracking.">
-      {isGuestModeAvailable && isSupabaseConfigured && (
-        <Card className="mb-5 border-primary/30 bg-primary/5">
-          <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
-            <p className="text-[13px] font-semibold">Developer preview</p>
-            <p className="text-[12px] text-muted-foreground">
-              Open the full workspace with seeded demo data. No keys, no signup. Changes reset on refresh.
-            </p>
-            <Button size="sm" className="mt-1" onClick={() => void enterGuest()}>
-              Continue as guest
+    <AuthShell title="Welcome back" description="Sign in to manage your business, track performance, and get AI insights.">
+      {isGuestModeAvailable && (
+        <div className="mb-5 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[13px] font-semibold text-foreground">Developer preview</p>
+              <p className="mt-0.5 text-[12px] text-muted-foreground">Explore the full workspace with demo data — no keys needed.</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void enterGuest()} className="shrink-0">
+              Open demo
             </Button>
-          </CardContent>
-        </Card>
-      )}
-      {!isSupabaseConfigured && (
-        <Card className="mb-5 border-primary/30 bg-primary/5">
-          <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
-            <p className="text-[13px] font-semibold">Local developer preview</p>
-            <p className="text-[12px] leading-relaxed text-muted-foreground">
-              Use a demo account below or open the demo workspace.
-            </p>
-            <Button size="sm" className="mt-1" onClick={() => void enterGuest()}>
-              Open demo workspace
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-      {(isSupabaseConfigured || true) && (
-        <form onSubmit={onSubmit} className="mt-6 grid gap-5" noValidate>
-          {serverError && (
-            <div className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-[12.5px] leading-relaxed text-destructive">
-              {serverError}
-            </div>
-          )}
-          <div className="grid gap-1.5">
-            <Label htmlFor="login-email">Email address</Label>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                <Mail className="size-4" />
-              </span>
-              <Input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-9"
-                autoComplete="email"
-                autoFocus
-              />
-            </div>
-            {fieldErrors.email && (
-              <p className="text-xs text-destructive" role="alert">
-                {fieldErrors.email}
-              </p>
-            )}
           </div>
-
-          <div className="grid gap-1.5">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="login-password">Password</Label>
-            </div>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                <Lock className="size-4" />
-              </span>
-              <Input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pl-9 pr-9"
-                autoComplete="current-password"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
-            </div>
-            {fieldErrors.password && (
-              <p className="text-xs text-destructive" role="alert">
-                {fieldErrors.password}
-              </p>
-            )}
-          </div>
-
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? <span className="size-4 animate-pulse rounded bg-primary-foreground/20" /> : null}
-            Sign in
-            <ArrowRight className="ml-2 size-4" />
-          </Button>
-
-          <p className="text-center text-[11.5px] text-muted-foreground">
-            {formErrorMessage(result?.code) ?? 'Email and password must match your account.'}
-          </p>
-        </form>
+        </div>
       )}
 
-      <Separator className="my-6" />
+      <form onSubmit={onSubmit} className={cn('space-y-5', shake && 'animate-shake')} noValidate>
+        {formError && (
+          <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-3 text-[12.5px] leading-relaxed text-destructive" role="alert">
+            {formError}
+          </div>
+        )}
 
-      <p className="text-center text-sm">
+        <FloatingField
+          id="login-email"
+          label="Email address"
+          type="email"
+          value={email}
+          onChange={setEmail}
+          autoComplete="email"
+          autoFocus
+          icon={<Mail className="size-4" />}
+          error={fieldError('email') || (!emailValid && emailTrimmed ? 'Enter a valid email address.' : null)}
+        />
+
+        <FloatingField
+          id="login-password"
+          label="Password"
+          type={showPassword ? 'text' : 'password'}
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+          icon={<Lock className="size-4" />}
+          error={fieldError('password')}
+          trailing={
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          }
+        />
+
+        <Button type="submit" className="h-11 w-full text-[14px]" disabled={submitting}>
+          {submitting ? <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : null}
+          Sign in
+          <ArrowRight className="size-4" />
+        </Button>
+
+        <p className="text-center text-[11.5px] text-muted-foreground">
+          Email and password must match your account.
+        </p>
+      </form>
+
+      <div className="mt-6 flex items-center gap-3">
+        <div className="h-px flex-1 bg-border" />
+        <span className="text-[11px] text-muted-foreground">or</span>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+
+      <p className="mt-6 text-center text-sm text-muted-foreground">
         Need an account?{' '}
-        <a
-          href="/signup"
-          className="font-medium text-primary underline-offset-2 hover:underline"
-        >
+        <a href="/signup" className="font-medium text-primary underline-offset-4 transition-colors hover:underline">
           Sign up for BizPilot
         </a>
       </p>
     </AuthShell>
+  );
+}
+
+function FloatingField({
+  id, label, type, value, onChange, autoComplete, autoFocus, icon, error, trailing,
+}: {
+  id: string;
+  label: string;
+  type: string;
+  value: string;
+  onChange: (v: string) => void;
+  autoComplete?: string;
+  autoFocus?: boolean;
+  icon: React.ReactNode;
+  error?: string | null;
+  trailing?: React.ReactNode;
+}) {
+  const [focused, setFocused] = useState(false);
+  const active = focused || value.length > 0;
+  return (
+    <div className="space-y-1.5">
+      <div
+        className={cn(
+          'relative rounded-xl border bg-card/50 transition-all duration-200',
+          focused ? 'border-primary/50 ring-[3px] ring-ring/20 bg-card' : 'border-input hover:border-primary/25',
+          error && 'border-destructive/50 ring-destructive/10',
+        )}
+      >
+        <span className={cn('pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors', focused ? 'text-primary' : 'text-muted-foreground')}>
+          {icon}
+        </span>
+        <input
+          id={id}
+          type={type}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          autoComplete={autoComplete}
+          autoFocus={autoFocus}
+          className={cn(
+            'peer w-full bg-transparent px-10 pb-2.5 pt-5 text-sm text-foreground outline-none placeholder:text-transparent',
+            trailing && 'pr-11',
+          )}
+          placeholder={label}
+        />
+        <label
+          htmlFor={id}
+          className={cn(
+            'pointer-events-none absolute left-10 origin-left transition-all duration-200 text-muted-foreground',
+            active ? 'top-2 translate-y-0 scale-[0.78] font-medium text-primary/90' : 'top-1/2 -translate-y-1/2 scale-100 text-sm',
+          )}
+        >
+          {label}
+        </label>
+        {trailing}
+      </div>
+      {error && <p className="px-1 text-xs text-destructive" role="alert">{error}</p>}
+    </div>
   );
 }

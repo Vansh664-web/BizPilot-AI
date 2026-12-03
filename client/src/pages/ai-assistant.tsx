@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { toast } from '@/components/ui/sonner';
+import { SoundManager } from '@/lib/sound-manager';
 import { cn } from '@/lib/utils';
 
 interface ChatMessage {
@@ -139,6 +140,7 @@ function ChatTab() {
       // Reload the canonical history so the temp id is replaced by DB ids.
       const hist = await apiFetch<{ data: ChatMessage[] }>('/ai/history');
       setMessages(hist.data ?? []);
+      SoundManager.play('aiDone');
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       toast.error('Could not reach BizPilot AI', { description: err instanceof Error ? err.message : '' });
@@ -196,7 +198,8 @@ function ChatTab() {
           ))}
           {sending && (
             <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-              <span className="size-2 animate-pulse rounded-full bg-primary" /> BizPilot AI is reading your numbers…
+              <span className="flex gap-1"><span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:0ms]" /><span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" /><span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" /></span>
+              BizPilot AI is thinking…
             </div>
           )}
           <div ref={endRef} />
@@ -247,7 +250,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === 'user';
   return (
     <div className={cn('flex gap-2.5', isUser && 'flex-row-reverse')}>
-      <div className={cn('grid size-7 shrink-0 place-items-center rounded-full border', isUser ? 'border-border bg-muted' : 'border-primary/20 bg-primary/10 text-primary')}>
+      <div className={cn('grid size-7 shrink-0 place-items-center rounded-full border', isUser ? 'border-border bg-muted' : 'border-primary/30 gradient-primary text-white shadow-sm shadow-primary/25')}>
         {isUser ? <UserRound className="size-3.5" /> : <Sparkles className="size-3.5" />}
       </div>
       <div className={cn('max-w-[82%] rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed', isUser ? 'border-border/70 bg-muted/30' : 'border-border/70 bg-card')}>
@@ -354,6 +357,7 @@ function SimulatorTab() {
         }),
       });
       setAiNote(res.answer);
+      SoundManager.play('aiDone');
     } catch (err) {
       toast.error('AI analysis failed', { description: err instanceof Error ? err.message : '' });
     } finally {
