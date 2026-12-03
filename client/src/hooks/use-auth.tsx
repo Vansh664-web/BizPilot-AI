@@ -163,7 +163,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const workspace = await apiFetch<WorkspaceResponse>('/me');
         loaded = workspace.businesses ?? [];
-      } catch {
+      } catch (err) {
+        const e = err as { status?: number; code?: string };
+        const backendDown = e?.status === 0 || e?.code === 'NETWORK_ERROR' || e?.code === 'INVALID_RESPONSE';
+        if (backendDown && isGuestModeAvailable()) {
+          // Backend unavailable (common in static-only deployments): fall back to guest workspace so the app stays usable.
+          setActiveGuestAccount('demo');
+          setGuestSession(true);
+          setIsGuest(true);
+          const gSession = guestSession() as unknown as Session;
+          const gBiz = getGuestBusiness() as BusinessSummary;
+          setSession(gSession);
+          setBusinesses([gBiz]);
+          setActiveBusinessIdState(gBiz.id);
+          writeStoredBusinessId(gBiz.id);
+          setApiAuth({ accessToken: 'dev-guest-token', businessId: gBiz.id });
+          setLoading(false);
+          return [gBiz];
+        }
         loaded = [];
       }
     }
@@ -217,7 +234,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
       const normalizedEmail = email.trim().toLowerCase();
-      const expectedPassword = DEMO_ACCOUNTS[normalizedEmail];
+      // Local-dev demo shortcut only. Real accounts always go through Supabase.
+      const expectedPassword = isGuestModeAvailable() ? DEMO_ACCOUNTS[normalizedEmail] : undefined;
       if (expectedPassword && password === expectedPassword) {
         setActiveGuestAccount(normalizedEmail === 'user@bizpilot.ai' ? 'user' : 'demo');
         const guestBiz = getGuestBusiness();
@@ -232,24 +250,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
       if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (error) {
         const mapped = mapError(error, 'Something went wrong. Please try again.');
-        if (mapped.code === 'invalid_credentials' || mapped.code === 'INVALID_CREDENTIALS') {
-          return {
-            ok: false,
-            code: mapped.code,
-            message: 'The email or password you entered is incorrect.',
-            field: 'form',
-          };
-        }
-        return { ok: false, code: mapped.code, message: mapped.message, field: 'form' };
+        const code = mapped.code;
+        const message =
+          code === 'invalid_credentials' || code === 'INVALID_CREDENTIALS'
+            ? 'The email or password you entered is incorrect.'
+            : code === 'email_not_confirmed' || code === 'EMAIL_NOT_CONFIRMED'
+              ? 'Confirm your email address before signing in — check your inbox for the confirmation link.'
+              : mapped.message;
+        return { ok: false, code, message, field: 'form' };
       }
       await refreshWorkspace();
       void data.user;
       return { ok: true };
     },
-    [refreshWorkspace],
+    [refreshWorkspace, isGuestModeAvailable],
   );
 
   const signUp = useCallback(

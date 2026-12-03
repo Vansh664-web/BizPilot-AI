@@ -41,7 +41,7 @@ export function LandingPage() {
       <LandingNavbar />
       <main>
         <HeroSection />
-        <WorkspaceSetupSection />
+        {import.meta.env.DEV ? <WorkspaceSetupSection /> : null}
         <ProblemSolutionSection />
         <ModulesSection />
         <PricingSection />
