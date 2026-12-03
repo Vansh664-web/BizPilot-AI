@@ -56,11 +56,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   }
 
   const message = err instanceof Error ? err.message : 'Unexpected server error';
-  if (env.NODE_ENV !== 'production') {
-    console.error('[error]', err);
-  } else {
-    console.error('[error]', message);
-  }
+  const stack = err instanceof Error ? err.stack : undefined;
+  console.error('[error]', message, stack ?? err);
 
   res.status(500).json({
     error: {
