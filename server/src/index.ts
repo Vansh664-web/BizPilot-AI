@@ -94,7 +94,7 @@ app.use('/api/stock-movements', stockMovementsRouter);
 
 // ---- Production: serve the built SPA from the same origin -------------------
 const clientDist = resolve(__dirname, '../../client/dist');
-if (existsSync(clientDist)) {
+if (!process.env.VERCEL && existsSync(clientDist)) {
   app.use(express.static(clientDist, { maxAge: '1h', index: false }));
   app.get(/^(?!\/api).*/, (_req, res) => {
     res.sendFile(resolve(clientDist, 'index.html'));
@@ -104,18 +104,21 @@ if (existsSync(clientDist)) {
 app.use(notFound);
 app.use(errorHandler);
 
-const server = app.listen(env.PORT, () => {
-  console.log(`[api] ${env.APP_NAME} listening on http://localhost:${env.PORT}`);
-  console.log(`[api] env=${env.NODE_ENV} origins=${allowedOrigins.join(', ')}`);
-});
+if (!process.env.VERCEL) {
+  const server = app.listen(env.PORT, () => {
+    console.log(`[api] ${env.APP_NAME} listening on http://localhost:${env.PORT}`);
+    console.log(`[api] env=${env.NODE_ENV} origins=${allowedOrigins.join(', ')}`);
+  });
 
-function shutdown(signal: string): void {
-  console.log(`[api] ${signal} received, shutting down`);
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 10_000).unref();
+  function shutdown(signal: string): void {
+    console.log(`[api] ${signal} received, shutting down`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-
+export default app;
 export { app };
