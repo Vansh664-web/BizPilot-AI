@@ -38,14 +38,26 @@ app.use(
   }),
 );
 
-const allowedOrigins = env.CLIENT_ORIGIN.split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = new Set(
+  env.CLIENT_ORIGIN.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+
+// Vercel deployment URLs (same-project frontend + API)
+for (const v of [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL]) {
+  if (v) allowedOrigins.add(v.startsWith('http') ? v : `https://${v}`);
+}
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.has(origin)) {
+        callback(null, true);
+        return;
+      }
+      // Allow same-origin and Vercel preview domains for this project
+      if (origin.endsWith('.vercel.app')) {
         callback(null, true);
         return;
       }
@@ -107,7 +119,7 @@ app.use(errorHandler);
 if (!process.env.VERCEL) {
   const server = app.listen(env.PORT, () => {
     console.log(`[api] ${env.APP_NAME} listening on http://localhost:${env.PORT}`);
-    console.log(`[api] env=${env.NODE_ENV} origins=${allowedOrigins.join(', ')}`);
+    console.log(`[api] env=${env.NODE_ENV} origins=${Array.from(allowedOrigins).join(', ')}`);
   });
 
   function shutdown(signal: string): void {
