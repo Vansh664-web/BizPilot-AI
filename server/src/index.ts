@@ -6,25 +6,38 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { env } from './env';
 import { errorHandler, notFound } from './middleware/error';
-import { healthRouter } from './routes/health';
-import { productsRouter } from './routes/products';
-import { stockMovementsRouter } from './routes/stockMovements';
-import { workspaceRouter } from './routes/workspace';
-import { demoRouter } from './routes/demo';
-import { dashboardRouter } from './routes/dashboard';
-import { transactionsRouter } from './routes/transactions';
-import { contactsRouter } from './routes/contacts';
-import { expensesRouter } from './routes/expenses';
-import { paymentsRouter } from './routes/payments';
-import { ocrRouter } from './routes/ocr';
-import { aiRouter } from './routes/ai';
-import { assistantRouter } from './routes/assistant';
-import { aiOperatorRouter } from './routes/aiOperator';
-import { voiceAgentRouter } from './routes/voiceAgent';
-import { reportsRouter } from './routes/reports';
-import { automationsRouter } from './routes/automations';
-import { notificationsRouter } from './routes/notifications';
-import { documentsRouter } from './routes/documents';
+import type { RequestHandler } from 'express';
+
+function lazyRouter(loader: () => Promise<{ [k: string]: any }>, exportName: string): RequestHandler {
+  let mod: Promise<any> | null = null;
+  return (req, res, next) => {
+    mod ??= loader();
+    mod.then((m) => {
+      const router = m[exportName] ?? m.default;
+      return router(req, res, next);
+    }).catch(next);
+  };
+}
+
+const healthRouter = lazyRouter(() => import('./routes/health'), 'healthRouter');
+const productsRouter = lazyRouter(() => import('./routes/products'), 'productsRouter');
+const stockMovementsRouter = lazyRouter(() => import('./routes/stockMovements'), 'stockMovementsRouter');
+const workspaceRouter = lazyRouter(() => import('./routes/workspace'), 'workspaceRouter');
+const demoRouter = lazyRouter(() => import('./routes/demo'), 'demoRouter');
+const dashboardRouter = lazyRouter(() => import('./routes/dashboard'), 'dashboardRouter');
+const transactionsRouter = lazyRouter(() => import('./routes/transactions'), 'transactionsRouter');
+const contactsRouter = lazyRouter(() => import('./routes/contacts'), 'contactsRouter');
+const expensesRouter = lazyRouter(() => import('./routes/expenses'), 'expensesRouter');
+const paymentsRouter = lazyRouter(() => import('./routes/payments'), 'paymentsRouter');
+const ocrRouter = lazyRouter(() => import('./routes/ocr'), 'ocrRouter');
+const aiRouter = lazyRouter(() => import('./routes/ai'), 'aiRouter');
+const assistantRouter = lazyRouter(() => import('./routes/assistant'), 'assistantRouter');
+const aiOperatorRouter = lazyRouter(() => import('./routes/aiOperator'), 'aiOperatorRouter');
+const voiceAgentRouter = lazyRouter(() => import('./routes/voiceAgent'), 'voiceAgentRouter');
+const reportsRouter = lazyRouter(() => import('./routes/reports'), 'reportsRouter');
+const automationsRouter = lazyRouter(() => import('./routes/automations'), 'automationsRouter');
+const notificationsRouter = lazyRouter(() => import('./routes/notifications'), 'notificationsRouter');
+const documentsRouter = lazyRouter(() => import('./routes/documents'), 'documentsRouter');
 
 const app = express();
 
