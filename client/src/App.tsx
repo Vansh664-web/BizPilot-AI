@@ -95,8 +95,8 @@ export default function App() {
           </Routes>
         </Suspense>
       </AuthProvider>
-      </ThemeProvider>
       <Toaster />
+      </ThemeProvider>
     </BrowserRouter>
   );
 }
