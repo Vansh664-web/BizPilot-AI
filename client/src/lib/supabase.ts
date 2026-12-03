@@ -12,7 +12,7 @@ export const isSupabaseConfigured = Boolean(url && key);
 export const supabase = url && key
   ? createClient(url, key, {
       auth: {
-        detectSessionInUrl: false,
+        detectSessionInUrl: true,
         persistSession: true,
         autoRefreshToken: true,
       },

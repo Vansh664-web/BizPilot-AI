@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthShell } from '@/pages/auth/auth-shell';
+import { AuthField } from '@/pages/auth/auth-field';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useSound } from '@/hooks/use-sound';
@@ -13,13 +14,15 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const autoGuestRef = useRef(false);
-  const { isGuestModeAvailable, isLoading, signIn, signInAsGuest } = useAuth();
+  const { isGuestModeAvailable, isLoading, signIn, signInAsGuest, resendConfirmation } = useAuth();
   const { play } = useSound();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
   const [result, setResult] = useState<{ code?: string; message?: string; field?: string } | null>(null);
   const [shake, setShake] = useState(false);
 
@@ -42,6 +45,7 @@ export function LoginPage() {
     }
     setSubmitting(true);
     setResult(null);
+    setResendMsg(null);
     const outcome = await signIn(emailTrimmed, password);
     setSubmitting(false);
     if (outcome.ok) {
@@ -72,35 +76,54 @@ export function LoginPage() {
     }
   }, [searchParams, isGuestModeAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
+    const params = new URLSearchParams(hash);
+    const errDesc = params.get('error_description') || params.get('error');
+    if (errDesc) {
+      setResult({ code: params.get('error_code') ?? 'AUTH_CALLBACK_ERROR', message: decodeURIComponent(errDesc.replace(/\+/g, ' ')), field: 'form' });
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
   if (isLoading) return null;
 
   const fieldError = (field: string) => (result?.field === field ? result.message : null);
   const formError = result?.field === 'form' ? result.message : (result && !result.field ? result.message : null);
+  const canResend = result?.code === 'email_not_confirmed' || result?.code === 'EMAIL_NOT_CONFIRMED';
+  const handleResend = async () => {
+    if (!emailTrimmed) return;
+    setResending(true);
+    setResendMsg(null);
+    const out = await resendConfirmation(emailTrimmed);
+    setResending(false);
+    setResendMsg(out.message ?? (out.ok ? 'Sent.' : 'Failed to resend.'));
+  };
 
   return (
-    <AuthShell title="Welcome back" description="Sign in to manage your business, track performance, and get AI insights.">
-      {isGuestModeAvailable && (
-        <div className="mb-5 rounded-2xl border border-primary/20 bg-primary/5 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-[13px] font-semibold text-foreground">Developer preview</p>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">Explore the full workspace with demo data — no keys needed.</p>
-            </div>
-            <Button size="sm" variant="outline" onClick={() => void enterGuest()} className="shrink-0">
-              Open demo
-            </Button>
-          </div>
-        </div>
-      )}
-
+    <AuthShell title="Welcome back" description="Sign in to your workspace and pick up right where you left off.">
       <form onSubmit={onSubmit} className={cn('space-y-5', shake && 'animate-shake')} noValidate>
         {formError && (
-          <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-3 text-[12.5px] leading-relaxed text-destructive" role="alert">
-            {formError}
+          <div
+            className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-3 text-[12.5px] leading-relaxed text-destructive"
+            role="alert"
+          >
+            <div className="flex items-start gap-2">
+              <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+            {canResend && (
+              <div className="mt-2 pl-6">
+                <button type="button" className="text-[11.5px] font-medium underline underline-offset-2 hover:no-underline" onClick={() => void handleResend()} disabled={resending}>
+                  {resending ? 'Sending confirmation…' : 'Resend confirmation email'}
+                </button>
+                {resendMsg && <p className="mt-1 text-[11px] text-muted-foreground">{resendMsg}</p>}
+              </div>
+            )}
           </div>
         )}
 
-        <FloatingField
+        <AuthField
           id="login-email"
           label="Email address"
           type="email"
@@ -112,7 +135,7 @@ export function LoginPage() {
           error={fieldError('email') || (!emailValid && emailTrimmed ? 'Enter a valid email address.' : null)}
         />
 
-        <FloatingField
+        <AuthField
           id="login-password"
           label="Password"
           type={showPassword ? 'text' : 'password'}
@@ -125,7 +148,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -133,88 +156,59 @@ export function LoginPage() {
           }
         />
 
-        <Button type="submit" className="h-11 w-full text-[14px]" disabled={submitting}>
-          {submitting ? <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : null}
-          Sign in
-          <ArrowRight className="size-4" />
+        <Button
+          type="submit"
+          className="h-11 w-full text-[14px] font-semibold shadow-lg shadow-primary/25"
+          disabled={submitting}
+        >
+          {submitting ? (
+            <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+          ) : null}
+          {submitting ? 'Signing in…' : 'Sign in'}
+          {!submitting && <ArrowRight className="size-4" />}
         </Button>
 
+        <div className="flex items-center gap-3">
+          <div className="h-px flex-1 bg-border" />
+          <span className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground/70">or</span>
+          <div className="h-px flex-1 bg-border" />
+        </div>
+
+        {isGuestModeAvailable ? (
+          <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.04] p-4">
+            <div className="flex items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Sparkles className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold">Explore the demo workspace</p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                  Seeded with realistic Indian trade data. No keys or signup needed.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-3 w-full"
+              onClick={() => void enterGuest()}
+            >
+              <Zap className="size-4" /> Open demo
+            </Button>
+          </div>
+        ) : null}
+
         <p className="text-center text-[11.5px] text-muted-foreground">
-          Email and password must match your account.
+          Use the email and password linked to your BizPilot account.
         </p>
       </form>
 
-      <div className="mt-6 flex items-center gap-3">
-        <div className="h-px flex-1 bg-border" />
-        <span className="text-[11px] text-muted-foreground">or</span>
-        <div className="h-px flex-1 bg-border" />
-      </div>
-
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        Need an account?{' '}
-        <a href="/signup" className="font-medium text-primary underline-offset-4 transition-colors hover:underline">
-          Sign up for BizPilot
-        </a>
+        New to BizPilot?{' '}
+        <Link to="/signup" className="font-semibold text-primary underline-offset-4 transition-colors hover:underline">
+          Create an account
+        </Link>
       </p>
     </AuthShell>
-  );
-}
-
-function FloatingField({
-  id, label, type, value, onChange, autoComplete, autoFocus, icon, error, trailing,
-}: {
-  id: string;
-  label: string;
-  type: string;
-  value: string;
-  onChange: (v: string) => void;
-  autoComplete?: string;
-  autoFocus?: boolean;
-  icon: React.ReactNode;
-  error?: string | null;
-  trailing?: React.ReactNode;
-}) {
-  const [focused, setFocused] = useState(false);
-  const active = focused || value.length > 0;
-  return (
-    <div className="space-y-1.5">
-      <div
-        className={cn(
-          'relative rounded-xl border bg-card/50 transition-all duration-200',
-          focused ? 'border-primary/50 ring-[3px] ring-ring/20 bg-card' : 'border-input hover:border-primary/25',
-          error && 'border-destructive/50 ring-destructive/10',
-        )}
-      >
-        <span className={cn('pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors', focused ? 'text-primary' : 'text-muted-foreground')}>
-          {icon}
-        </span>
-        <input
-          id={id}
-          type={type}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          autoComplete={autoComplete}
-          autoFocus={autoFocus}
-          className={cn(
-            'peer w-full bg-transparent px-10 pb-2.5 pt-5 text-sm text-foreground outline-none placeholder:text-transparent',
-            trailing && 'pr-11',
-          )}
-          placeholder={label}
-        />
-        <label
-          htmlFor={id}
-          className={cn(
-            'pointer-events-none absolute left-10 origin-left transition-all duration-200 text-muted-foreground',
-            active ? 'top-2 translate-y-0 scale-[0.78] font-medium text-primary/90' : 'top-1/2 -translate-y-1/2 scale-100 text-sm',
-          )}
-        >
-          {label}
-        </label>
-        {trailing}
-      </div>
-      {error && <p className="px-1 text-xs text-destructive" role="alert">{error}</p>}
-    </div>
   );
 }

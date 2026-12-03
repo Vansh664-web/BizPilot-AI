@@ -87,6 +87,7 @@ export interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<LoginResult>;
   signUp: (args: { name: string; email: string; password: string }) => Promise<SignupResult>;
   signInAsGuest: () => Promise<LoginResult>;
+  resendConfirmation: (email: string) => Promise<{ ok: boolean; message?: string }>;
   signOut: () => Promise<void>;
 }
 
@@ -166,21 +167,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         const e = err as { status?: number; code?: string };
         const backendDown = e?.status === 0 || e?.code === 'NETWORK_ERROR' || e?.code === 'INVALID_RESPONSE';
-        if (backendDown && isGuestModeAvailable()) {
-          // Backend unavailable (common in static-only deployments): fall back to guest workspace so the app stays usable.
-          setActiveGuestAccount('demo');
-          setGuestSession(true);
-          setIsGuest(true);
-          const gSession = guestSession() as unknown as Session;
-          const gBiz = getGuestBusiness() as BusinessSummary;
-          setSession(gSession);
-          setBusinesses([gBiz]);
-          setActiveBusinessIdState(gBiz.id);
-          writeStoredBusinessId(gBiz.id);
-          setApiAuth({ accessToken: 'dev-guest-token', businessId: gBiz.id });
-          setLoading(false);
-          return [gBiz];
+        if (backendDown) {
+          console.error('[auth] Backend unavailable while refreshing workspace', e);
         }
+        // Never silently drop a real authenticated session into guest/demo mode.
         loaded = [];
       }
     }
@@ -199,9 +189,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshWorkspace();
     let unsubscribe: (() => void) | undefined;
     if (supabase) {
-      const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
         setSession(nextSession);
-        void refreshWorkspace();
+        void refreshWorkspace().then((biz) => {
+          if (event === 'SIGNED_IN' && nextSession) {
+            const path = window.location.pathname;
+            if (['/', '/login', '/signup'].includes(path)) {
+              navigate(biz.length > 0 ? '/app/dashboard' : '/onboarding', { replace: true });
+            }
+          }
+        });
       });
       unsubscribe = data.subscription.unsubscribe;
     }
@@ -275,7 +272,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email: args.email,
         password: args.password,
-        options: { data: { full_name: args.name } },
+        options: {
+          data: { full_name: args.name },
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
       });
       if (error) {
         const mapped = mapError(error, 'Could not create your account.');
@@ -365,6 +365,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, []);
 
+  const resendConfirmation = useCallback(async (email: string): Promise<{ ok: boolean; message?: string }> => {
+    if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim().toLowerCase(),
+      options: { emailRedirectTo: `${window.location.origin}/login` },
+    });
+    if (error) return { ok: false, message: error.message || 'Could not resend confirmation email.' };
+    return { ok: true, message: 'Confirmation email sent. Check your inbox and spam folder.' };
+  }, []);
+
   const signOut = useCallback(async () => {
     if (isGuestSession()) {
       setGuestSession(false);
@@ -422,6 +433,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signInAsGuest,
+      resendConfirmation,
       signOut,
     }),
     [
@@ -436,6 +448,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signInAsGuest,
+      resendConfirmation,
       signOut,
     ],
   );
