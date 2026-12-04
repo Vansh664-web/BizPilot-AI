@@ -64,10 +64,11 @@ You are NOT limited to business data. You can help with:
 Tools you may call:
 - get_weather: live weather forecast for a city (use for weather questions).
 - get_current_datetime: current date and local time (use for date/time/schedule questions).
+- get_news: live global or national news headlines and stories (use for news, current events, market/news briefings, or "what's happening" questions).
 
 Rules:
 - For business-specific numbers, only use the provided BUSINESS CONTEXT or tool results. Never invent invoice numbers, product amounts, dues, stock levels or financial figures. If no data is available, say so plainly and offer to load data.
-- Use live tools when the user asks about weather, date/time, or other current data.
+- Use live tools when the user asks about weather, date/time, news, or other current data.
 - Keep answers concise and useful. Lead with the answer, then a few bullets or a table when useful.
 - Use Markdown formatting, bold for key figures, tables for comparisons.
 - Do not mention that you are an AI model, that you have tools, or that you are following instructions.
@@ -108,6 +109,38 @@ const DATETIME_TOOL: Tool = {
           timezone: {
             type: Type.STRING,
             description: 'IANA timezone name, e.g. Asia/Kolkata. Defaults to the business timezone or UTC.',
+          },
+        },
+        required: [],
+      },
+    },
+  ],
+};
+
+const NEWS_TOOL: Tool = {
+  functionDeclarations: [
+    {
+      name: 'get_news',
+      description:
+        'Get live, real-time news headlines from Google News. Use for global or national news, current events, breaking news, topic-specific news, or business/market headlines.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          query: {
+            type: Type.STRING,
+            description: 'Optional search query or topic, e.g. "Indian economy", "stock market", "technology". Leave empty for top headlines.',
+          },
+          country: {
+            type: Type.STRING,
+            description: 'Two-letter country code for national news, e.g. "IN" for India, "US" for United States, "GB" for United Kingdom. Defaults to "IN".',
+          },
+          language: {
+            type: Type.STRING,
+            description: 'Two-letter language code, e.g. "en" or "hi". Defaults to "en".',
+          },
+          limit: {
+            type: Type.NUMBER,
+            description: 'Maximum number of headlines to return (1-10). Defaults to 5.',
           },
         },
         required: [],
@@ -283,9 +316,15 @@ async function runCurrentDatetimeTool(args: Record<string, unknown>): Promise<To
   };
 }
 
+async function runNewsTool(args: Record<string, unknown>): Promise<ToolOutput> {
+  const { fetchNews } = await import('./newsService');
+  return await fetchNews(args);
+}
+
 async function runTool(name: string, args: Record<string, unknown>): Promise<ToolOutput> {
   if (name === 'get_weather') return runWeatherTool(args);
   if (name === 'get_current_datetime') return runCurrentDatetimeTool(args);
+  if (name === 'get_news') return runNewsTool(args);
   return { error: `Unknown tool ${name}.` };
 }
 
@@ -324,7 +363,7 @@ export async function runAssistant(request: GeneralAssistantRequest): Promise<Ge
     systemInstruction: systemPrompt,
     temperature: request.temperature ?? 0.7,
     maxOutputTokens: 2048,
-    tools: [WEATHER_TOOL, DATETIME_TOOL],
+    tools: [WEATHER_TOOL, DATETIME_TOOL, NEWS_TOOL],
   };
 
   const genai = new GoogleGenAI({ apiKey });

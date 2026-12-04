@@ -4,7 +4,7 @@ import { GoogleGenAI } from '@google/genai';
 import { env, isGeminiConfigured } from '../env';
 import { requireAdminClient } from '../lib/supabaseAdmin';
 import { fetchAllRows } from '../lib/paginate';
-import { localISODate } from '../lib/date';
+import { localISODate, addDays } from '../lib/date';
 import { round2 } from '../lib/money';
 import { requireAuth, requireBusiness, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
@@ -165,6 +165,10 @@ automationsRouter.get('/restock', requireAuth, requireBusiness, async (req, res,
   }
 });
 
+// Query window: last 7 days so this is actually a "weekly" digest.
+    const today = localISODate();
+    const weekAgo = addDays(today, -6); // inclusive backward 7 days
+
 /** GET /api/automations/digest — automated weekly CEO summary. */
 automationsRouter.get('/digest', requireAuth, requireBusiness, async (req, res, next) => {
   try {
@@ -176,6 +180,8 @@ automationsRouter.get('/digest', requireAuth, requireBusiness, async (req, res, 
         .select('invoice_id, date, net_sales, cogs')
         .eq('business_id', ctx.businessId)
         .not('status', 'in', '(draft,cancelled)')
+        .gte('date', weekAgo)
+        .lte('date', today)
         .order('invoice_id')
         .range(from, to),
       'AUTOMATION_DIGEST_SALES_FAILED',

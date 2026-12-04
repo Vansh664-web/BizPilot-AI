@@ -55,8 +55,9 @@ router.get(
 
       if (q.search && q.search.trim()) {
         const term = q.search.trim();
-        // search by name or sku (case-insensitive)
-        query = query.or(`name.ilike.%${term}%,sku.ilike.%${term}%`);
+        // Escape PostgREST ilike wildcards % and _ to prevent query injection.
+        const escaped = term.replace(/[%_]/g, '\\$&');
+        query = query.or(`name.ilike.%${escaped}%,sku.ilike.%${escaped}%`);
       }
       if (q.category && q.category.trim()) {
         query = query.eq('category', q.category.trim());

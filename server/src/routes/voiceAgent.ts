@@ -159,6 +159,20 @@ const TOOL_DECLARATIONS: FunctionDeclaration[] = [
       required: ['action'],
     },
   },
+  {
+    name: 'get_news',
+    description: 'Get live, real-time global or national news headlines from Google News. Use for news, current events, breaking headlines, or topic-specific briefings.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING, description: 'Optional search query or topic, e.g. "Indian economy", "stock market". Leave empty for top headlines.' },
+        country: { type: Type.STRING, description: 'Two-letter country code, e.g. IN, US, GB. Defaults to IN.' },
+        language: { type: Type.STRING, description: 'Two-letter language code, e.g. en, hi. Defaults to en.' },
+        limit: { type: Type.NUMBER, description: 'Maximum headlines to return (1-10). Defaults to 5.' },
+      },
+      required: [],
+    },
+  },
 ];
 
 function getClient() {
@@ -316,6 +330,13 @@ async function executeTool(
     response.ui_commands.push({ type: 'navigate', payload: { route, filters } });
     response.executed_actions.push({ type: 'navigate', label: `Navigated to ${route}`, status: 'ok', data: { route, filters } });
     return { ok: true, route, filters };
+  }
+
+  if (name === 'get_news') {
+    const { fetchNews } = await import('../services/newsService');
+    const result = await fetchNews(args);
+    response.executed_actions.push({ type: 'get_news', label: result.query ? `Fetched news: ${result.query}` : 'Fetched latest headlines', status: result.error ? 'error' : 'ok', data: { source: result.source, count: result.headlines.length } });
+    return result;
   }
 
   if (name === 'query_business_data') {
@@ -608,6 +629,8 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
     const admin = requireAdminClient();
 
     // ---- Approval / rejection of a previously proposed mutation -------------
+    // Use a single conditional UPDATE so that concurrent approvals of the same
+    // token cannot both succeed — the UPDATE only succeeds if status is still 'pending'.
     const decisionToken = body.confirmToken || body.rejectToken;
     if (decisionToken) {
       const { data: pending, error: pendingError } = await admin
@@ -640,6 +663,19 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
       if (!MUTATION_ROLES.has(ctx.role)) {
         throw new AppError(403, 'INSUFFICIENT_ROLE', 'Your role does not allow this action. Ask an owner or admin.');
       }
+      // Atomic: only succeed if status is still pending; returns 0 rows if another
+      // request already approved/rejected it in the meantime.
+      const { error: updateError, data: updated } = await admin
+        .from('voice_pending_actions')
+        .update({ status: 'approved' })
+        .eq('id', pending.id)
+        .eq('status', 'pending')
+        .select();
+      if (updateError) throw new AppError(500, 'VOICE_APPROVE_FAILED', updateError.message);
+      if (!updated || updated.length === 0) {
+        throw new AppError(409, 'CONFIRMATION_EXPIRED', 'This approval has already been handled. Please repeat the command.');
+      }
+
       const approved: VoiceResponse = {
         spoken_response: '',
         display_markdown: '',
@@ -648,7 +684,6 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
         ui_commands: [],
         transcript: String(pending.transcript || ''),
       };
-      await admin.from('voice_pending_actions').update({ status: 'approved' }).eq('id', pending.id);
       let entityId: string | null = null;
       try {
         const out = await executeTool(

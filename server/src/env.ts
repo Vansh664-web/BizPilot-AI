@@ -43,6 +43,20 @@ const envSchema = z.object({
   APP_NAME: z.string().default('BizPilot AI'),
 });
 
+// Treat empty strings as "unset". Copying .env.example verbatim must not
+// crash startup — callers can then degrade gracefully with the warnings below.
+for (const key of [
+  'SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_PUBLISHABLE_KEY',
+  'SUPABASE_SECRET_KEY',
+  'GEMINI_API_KEY',
+  'DATABASE_URL',
+] as const) {
+  if (process.env[key] === '') delete process.env[key];
+}
+
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {

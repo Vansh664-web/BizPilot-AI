@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
-import { requireAuth, requireBusiness, getContext } from '../middleware/auth';
+import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody, validateQuery } from '../middleware/validate';
 import { fetchAllRows } from '../lib/paginate';
@@ -13,7 +13,7 @@ const contactSchema = z.object({
   name: z.string().trim().min(1).max(120),
   phone: z.string().trim().max(20).nullable().optional(),
   whatsapp: z.string().trim().max(20).nullable().optional(),
-  email: z.string().trim().email().max(160).nullable().optional(),
+  email: z.string().trim().toLowerCase().email().max(160).nullable().optional(),
   gstin: z.string().trim().max(30).nullable().optional(),
   state: z.string().trim().max(60).nullable().optional(),
   address: z.string().trim().max(200).nullable().optional(),
@@ -101,7 +101,7 @@ contactsRouter.get('/', requireAuth, requireBusiness, validateQuery(contactListS
 });
 
 /** Quick-add: create a customer or supplier inside this business only. */
-contactsRouter.post('/', requireAuth, requireBusiness, validateBody(contactSchema), async (req, res, next) => {
+contactsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 'admin', 'accountant'), validateBody(contactSchema), async (req, res, next) => {
   try {
     const ctx = getContext(req);
     const admin = requireAdminClient();

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireAdminClient } from '../lib/supabaseAdmin';
 import { localISODate } from '../lib/date';
 import { fetchAllRows } from '../lib/paginate';
-import { requireAuth, requireBusiness, getContext } from '../middleware/auth';
+import { requireAuth, requireBusiness, requireRole, getContext } from '../middleware/auth';
 import { AppError } from '../middleware/error';
 import { validateBody } from '../middleware/validate';
 
@@ -33,7 +33,7 @@ interface OpenDocument {
  * Documents are selected oldest-first (FIFO) and the payment is split across
  * them if it covers more than one bill. Every lookup is business-scoped.
  */
-paymentsRouter.post('/', requireAuth, requireBusiness, validateBody(paymentSchema), async (req, res, next) => {
+paymentsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 'admin', 'accountant'), validateBody(paymentSchema), async (req, res, next) => {
   try {
     const ctx = getContext(req);
     const admin = requireAdminClient();

@@ -20,6 +20,12 @@ export function dayBoundsIST(date: string): { start: string; end: string } {
 }
 
 /** Indian financial year start (April 1) for a date, as `YYYY-MM-DD`. */
+export function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return localISODate(value);
+}
+
 export function fiscalYearStart(date = new Date()): string {
   const year = date.getMonth() + 1 >= 4 ? date.getFullYear() : date.getFullYear() - 1;
   return `${year}-04-01`;

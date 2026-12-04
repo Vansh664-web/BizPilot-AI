@@ -9,7 +9,10 @@ interface CachedMembership {
   expiresAt: number;
 }
 
-const MEMBERSHIP_TTL_MS = 60_000;
+// Short TTL: a cached role must not keep a removed/demoted member authorised
+// for long. Bounded cache prevents unbounded growth from arbitrary user IDs.
+const MEMBERSHIP_TTL_MS = 10_000;
+const MEMBERSHIP_CACHE_MAX = 5_000;
 const membershipCache = new Map<string, CachedMembership>();
 
 export function invalidateMembership(userId: string, businessId: string): void {
@@ -83,6 +86,10 @@ export const requireBusiness: RequestHandler = async (req, _res, next) => {
       }
 
       role = data.role as MemberRole;
+      if (membershipCache.size >= MEMBERSHIP_CACHE_MAX) {
+        const oldest = membershipCache.keys().next().value;
+        if (oldest) membershipCache.delete(oldest);
+      }
       membershipCache.set(cacheKey, { role, expiresAt: Date.now() + MEMBERSHIP_TTL_MS });
     }
 

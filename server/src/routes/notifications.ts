@@ -69,7 +69,8 @@ notificationsRouter.get('/notifications', requireAuth, requireBusiness, async (r
       });
     }
 
-    res.json({ items: items.slice(0, 40), unread: items.length });
+    const displayed = items.slice(0, 40);
+    res.json({ items: displayed, unread: displayed.length });
   } catch (err) {
     next(err);
   }
