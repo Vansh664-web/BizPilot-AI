@@ -169,7 +169,7 @@ export function ReportsPage() {
   const [range, setRange] = useState(() => ({ start: fiscalYearStart(), end: today() }));
   const [category, setCategory] = useState('');
   const [rowFilter, setRowFilter] = useState('');
-  const [compareMode, setCompareMode] = useState<'previous' | 'last_year' | 'none'>('previous');
+  const [compareMode, setCompareMode] = useState<'previous' | 'last_year' | 'none'>('none');
   const [savedViews, setSavedViews] = useState<SavedReportView[]>(() => loadSavedViews());
   const [report, setReport] = useState<ReportPayload | null>(null);
   const [loading, setLoading] = useState(true);

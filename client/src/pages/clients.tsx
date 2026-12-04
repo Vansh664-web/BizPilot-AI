@@ -30,6 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from '@/components/ui/sonner';
 import { apiFetch } from '@/lib/api';
+import { isValidEmail, normalizeEmail } from '@/lib/email';
 import { formatDate, inr, inrCompact, round2 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -484,6 +485,15 @@ function ClientProfile({
                     ? `Ordering cadence is slowing — ${profile.daysSinceLastOrder} days since the last order. A quick check-in could protect ${inr(profile.lifetimeValue)} of lifetime value.`
                     : `Healthy relationship with ${profile.daysSinceLastOrder ?? 0} days since the last order and ${inr(client.outstanding)} outstanding.`}
               </p>
+              {profile.daysSinceLastOrder && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {profile.churnRisk === 'high'
+                    ? 'Recommendation: Deploy automated restock reminder with 10% discount offer.'
+                    : profile.churnRisk === 'medium'
+                      ? 'Recommendation: Send a re-engagement survey and offer a small promo on next order.'
+                      : 'Recommendation: Continue current engagement schedule – client is healthy.'}
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -654,6 +664,12 @@ function AddClientDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (form.email.trim() && !isValidEmail(form.email)) {
+      toast.error('Enter a valid contact email', {
+        description: 'Use a format like name@company.com — invalid addresses bounce invoices and reminders.',
+      });
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch('/contacts', {
@@ -661,7 +677,7 @@ function AddClientDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
         body: JSON.stringify({
           type: 'customer', name: form.name, company_name: form.company_name || null,
           category: form.category, phone: form.phone || null, whatsapp: form.whatsapp || null,
-          email: form.email || null, gstin: form.gstin || null, state: form.state || null,
+          email: form.email ? normalizeEmail(form.email) : null, gstin: form.gstin || null, state: form.state || null,
           address: form.address || null, payment_terms: form.payment_terms,
           credit_limit: round2(form.credit_limit),
         }),

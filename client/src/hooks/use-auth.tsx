@@ -10,6 +10,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase, type Session } from '@/lib/supabase';
 import { apiFetch, setApiAuth } from '@/lib/api';
+import { normalizeEmail } from '@/lib/email';
 import {
   getGuestBusiness,
   guestSession,
@@ -230,7 +231,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
-      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedEmail = normalizeEmail(email);
       // Local-dev demo shortcut only. Real accounts always go through Supabase.
       const expectedPassword = isGuestModeAvailable() ? DEMO_ACCOUNTS[normalizedEmail] : undefined;
       if (expectedPassword && password === expectedPassword) {
@@ -270,7 +271,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (args: { name: string; email: string; password: string }): Promise<SignupResult> => {
       if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
       const { data, error } = await supabase.auth.signUp({
-        email: args.email,
+        email: normalizeEmail(args.email),
         password: args.password,
         options: {
           data: { full_name: args.name },
@@ -369,7 +370,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return { ok: false, message: 'Supabase is not configured.' };
     const { error } = await supabase.auth.resend({
       type: 'signup',
-      email: email.trim().toLowerCase(),
+      email: normalizeEmail(email),
       options: { emailRedirectTo: `${window.location.origin}/login` },
     });
     if (error) return { ok: false, message: error.message || 'Could not resend confirmation email.' };

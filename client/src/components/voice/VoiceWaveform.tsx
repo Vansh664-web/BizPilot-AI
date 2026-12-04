@@ -9,6 +9,9 @@ export function VoiceWaveform({ active, mode }: { active: boolean; mode: 'listen
     if (!ctx) return;
     let raf = 0;
     const bars = 24;
+    const styles = getComputedStyle(document.documentElement);
+    const primary = styles.getPropertyValue('--primary').trim() || '#6366f1';
+    const primary2 = styles.getPropertyValue('--primary-2').trim() || '#8b5cf6';
     const draw = (t: number) => {
       const w = canvas.width = canvas.clientWidth * devicePixelRatio;
       const h = canvas.height = canvas.clientHeight * devicePixelRatio;
@@ -21,7 +24,7 @@ export function VoiceWaveform({ active, mode }: { active: boolean; mode: 'listen
         const bh = Math.max(h * 0.12, h * amp);
         const x = i * (bw + gap);
         const y = (h - bh) / 2;
-        ctx.fillStyle = mode === 'speaking' ? '#10B981' : mode === 'listening' ? '#34D399' : 'rgba(16,185,129,0.35)';
+        ctx.fillStyle = mode === 'speaking' ? primary2 : mode === 'listening' ? primary : `${primary}66`;
         ctx.beginPath();
         ctx.roundRect(x, y, bw, bh, bw / 2);
         ctx.fill();

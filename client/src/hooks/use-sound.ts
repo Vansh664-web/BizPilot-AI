@@ -10,7 +10,7 @@ function getSnapshot() {
 }
 
 function getServerSnapshot() {
-  return JSON.stringify({ enabled: true, volume: 0.3 });
+  return JSON.stringify({ enabled: false, volume: 0.3 });
 }
 
 export function useSound() {

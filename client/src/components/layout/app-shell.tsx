@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   CalendarDays,
   ChevronRight,
@@ -20,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/use-auth';
 import { useSound } from '@/hooks/use-sound';
-import { SECONDARY_NAV, SIDEBAR_NAV, findNavItem } from '@/lib/navigation';
+import { SECONDARY_NAV, SIDEBAR_NAV, findNavGroup, findNavItem } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
 const COLLAPSE_KEY = 'bizpilot:sidebar-collapsed';
@@ -37,6 +38,7 @@ export function AppShell() {
   useNavigate(); // keep router context available for future actions
   const { session, signOut } = useAuth();
   const { play } = useSound();
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
@@ -65,6 +67,7 @@ export function AppShell() {
 
   const navItem = findNavItem(pathname);
   const pageTitle = navItem?.label ?? 'BizPilot AI';
+  const navGroup = findNavGroup(pathname) ?? 'Workspace';
   const email = session?.user.email ?? 'User';
   const initials = (email.split('@')[0] || 'U').slice(0, 2).toUpperCase();
 
@@ -72,6 +75,13 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+
       {/* Sidebar - desktop */}
       <aside
         className={cn(
@@ -84,6 +94,13 @@ export function AppShell() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-4" aria-label="Primary navigation">
+          <div className={cn('mb-2 px-3', collapsed && 'px-0 text-center')}>
+            {!collapsed ? (
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">Workspace</p>
+            ) : (
+              <div className="mx-auto h-px w-8 bg-border" />
+            )}
+          </div>
           <div className="space-y-1">
             {SIDEBAR_NAV.filter((i) => i.href !== '/app/settings').map((item) => (
               <SidebarLink key={item.href} item={item} collapsed={collapsed} />
@@ -154,6 +171,9 @@ export function AppShell() {
             <Brand linkTo="/app/dashboard" />
           </div>
           <nav className="flex-1 overflow-y-auto px-2 py-4" aria-label="Mobile navigation">
+            <div className="mb-2 px-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">Workspace</p>
+            </div>
             <div className="space-y-1">
               {SIDEBAR_NAV.filter((i) => i.href !== '/app/settings').map((item) => (
                 <SidebarLink key={item.href} item={item} collapsed={false} onNavigate={() => setMobileOpen(false)} />
@@ -204,6 +224,8 @@ export function AppShell() {
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
               <span className="hidden sm:inline">BizPilot AI</span>
               <ChevronRight className="hidden size-3 sm:inline" />
+              <span className="hidden text-muted-foreground/70 sm:inline">{navGroup}</span>
+              <ChevronRight className="hidden size-3 sm:inline" />
               <span className="truncate font-medium text-foreground/80">{pageTitle}</span>
             </div>
             <h2 className="truncate font-heading text-[15px] font-semibold leading-tight sm:text-base">{pageTitle}</h2>
@@ -212,34 +234,40 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="hidden items-center gap-2 rounded-xl border border-border bg-card/60 px-3 py-2 text-[12px] text-muted-foreground transition-all hover:border-primary/40 hover:bg-card hover:text-foreground md:flex"
+            className="hidden items-center gap-2 rounded-xl border border-border bg-card/60 px-3 py-2 text-[12px] text-muted-foreground transition-all hover:border-primary/40 hover:bg-card hover:text-foreground xl:flex"
           >
             <Search className="size-3.5" />
             <span>Search anything…</span>
             <kbd className="ml-2 rounded border border-border bg-muted/60 px-1.5 py-0.5 font-sans text-[10px]">⌘K</kbd>
           </button>
 
-          <div className="hidden items-center gap-1.5 rounded-xl border border-border bg-card/50 px-2.5 py-1.5 text-[11.5px] text-muted-foreground lg:flex">
+          <div className="hidden items-center gap-1.5 rounded-xl border border-border bg-card/50 px-2.5 py-1.5 text-[11.5px] text-muted-foreground xl:flex">
             <CalendarDays className="size-3.5" />
             <span>{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5">
-            <Button variant="ghost" size="icon" className="size-9 rounded-full md:hidden" onClick={() => setSearchOpen(true)} aria-label="Search">
+            <Button variant="ghost" size="icon" className="size-9 rounded-full xl:hidden" onClick={() => setSearchOpen(true)} aria-label="Search">
               <Search className="size-[17px]" />
             </Button>
             <NotificationBell className="size-9 rounded-full" iconClassName="size-[17px]" />
             <SoundToggle />
             <ThemeToggle />
-            <div className="hidden sm:block"><BusinessSwitcher /></div>
+            <div className="hidden xl:block"><BusinessSwitcher /></div>
             <UserMenu />
           </div>
         </header>
 
-        <main className="min-h-[calc(100dvh-4rem)] overflow-y-auto">
-          <div key={pathname} className="page-enter mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main-content" className="min-h-[calc(100dvh-4rem)] overflow-y-auto">
+          <motion.div
+            key={pathname}
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            className="mx-auto w-full max-w-[1600px] px-4 py-6 pb-28 sm:px-6 lg:px-8"
+          >
             <Outlet />
-          </div>
+          </motion.div>
         </main>
       </div>
 

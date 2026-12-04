@@ -24,7 +24,7 @@ type SoundPrefs = {
 };
 
 const PREF_KEY = 'bizpilot:sound-prefs';
-const DEFAULT_PREFS: SoundPrefs = { enabled: true, volume: 0.3 };
+const DEFAULT_PREFS: SoundPrefs = { enabled: false, volume: 0.3 };
 
 function loadPrefs(): SoundPrefs {
   try {

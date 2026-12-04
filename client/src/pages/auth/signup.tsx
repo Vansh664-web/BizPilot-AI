@@ -5,9 +5,9 @@ import { AuthShell } from '@/pages/auth/auth-shell';
 import { AuthField } from '@/pages/auth/auth-field';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
+import { useResendCooldown } from '@/hooks/use-resend-cooldown';
+import { emailDomainSuggestion, isValidEmail, normalizeEmail } from '@/lib/email';
 import { cn } from '@/lib/utils';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function passwordScore(password: string) {
   let score = 0;
@@ -29,6 +29,7 @@ const STRENGTH = [
 export function SignupPage() {
   const navigate = useNavigate();
   const { isSupabaseConfigured, isGuestModeAvailable, isLoading, signUp, signInAsGuest, resendConfirmation } = useAuth();
+  const { remaining: resendCooldown, active: resendCooling, start: startResendCooldown } = useResendCooldown();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,12 +43,15 @@ export function SignupPage() {
   const strength = passwordScore(password);
   const strengthMeta = STRENGTH[strength];
   const confirmMismatch = confirm.length > 0 && password !== confirm;
+  const normalizedEmail = normalizeEmail(email);
+  const emailValid = isValidEmail(normalizedEmail);
+  const emailSuggestion = emailDomainSuggestion(normalizedEmail);
 
   const validate = () => {
     const errors: Array<{ field: string; message: string }> = [];
     if (name.trim().length < 2) errors.push({ field: 'name', message: 'Enter your full name.' });
-    if (!EMAIL_RE.test(email.trim().toLowerCase())) {
-      errors.push({ field: 'email', message: 'Enter a valid email address.' });
+    if (!emailValid) {
+      errors.push({ field: 'email', message: 'Enter a valid email address, like name@company.com.' });
     }
     if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
       errors.push({ field: 'password', message: 'Use 8+ characters with at least one letter and one number.' });
@@ -73,7 +77,7 @@ export function SignupPage() {
     setResult({});
     const outcome = await signUp({
       name: name.trim(),
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       password,
     });
     setSubmitting(false);
@@ -95,11 +99,13 @@ export function SignupPage() {
 
   if (result.code === 'EMAIL_CONFIRMATION') {
     const handleResend = async () => {
+      if (resendCooling) return;
+      startResendCooldown();
       setResending(true);
       setResendMsg(null);
-      const out = await resendConfirmation(email.trim());
+      const out = await resendConfirmation(normalizedEmail);
       setResending(false);
-      setResendMsg(out.message ?? (out.ok ? 'Sent.' : 'Failed to resend.'));
+      setResendMsg(out.message ?? (out.ok ? 'Confirmation email sent. Check spam too.' : 'Failed to resend.'));
     };
     return (
       <AuthShell title="Confirm your email" description="One last step before your workspace is ready.">
@@ -109,20 +115,20 @@ export function SignupPage() {
           </span>
           <h3 className="mt-4 font-heading text-lg font-semibold">Check your inbox</h3>
           <p className="mt-1.5 max-w-xs text-[12.5px] leading-relaxed text-muted-foreground">
-            We sent a confirmation link to <span className="font-medium text-foreground">{email.trim()}</span>.
+            We sent a confirmation link to <span className="font-medium text-foreground">{normalizedEmail}</span>.
             Click it to activate your account, then sign in.
           </p>
           <div className="mt-5 w-full space-y-2">
             <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>
               Back to sign in <ArrowRight className="size-4" />
             </Button>
-            <Button variant="outline" className="w-full" onClick={() => void handleResend()} disabled={resending}>
-              {resending ? 'Sending…' : 'Resend confirmation email'}
+            <Button variant="outline" className="w-full" onClick={() => void handleResend()} disabled={resending || resendCooling}>
+              {resendCooling ? `Resend available in ${resendCooldown}s` : resending ? 'Sending…' : 'Resend confirmation email'}
             </Button>
             {resendMsg && <p className="text-[11.5px] text-muted-foreground">{resendMsg}</p>}
           </div>
           <p className="mt-4 text-[11px] text-muted-foreground">
-            Didn&apos;t get it? Check spam, or verify Supabase Auth email/SMTP settings are configured.
+            Didn&apos;t get it? Check spam, and make sure this inbox exists — bounces hurt deliverability for everyone.
           </p>
         </div>
       </AuthShell>
@@ -216,7 +222,8 @@ export function SignupPage() {
               onChange={setEmail}
               autoComplete="email"
               icon={<Mail className="size-4" />}
-              error={fieldErrors.email}
+              error={fieldErrors.email || (!emailValid && normalizedEmail ? 'Enter a valid email address, like name@company.com.' : null)}
+              hint={!fieldErrors.email && emailSuggestion ? `Did you mean ${emailSuggestion}?` : undefined}
             />
 
             <AuthField
@@ -289,6 +296,12 @@ export function SignupPage() {
             <p className="text-center text-[10.5px] leading-relaxed text-muted-foreground">
               By creating an account you agree to keep your business data accurate and secure.
             </p>
+
+            {import.meta.env.DEV && (
+              <p className="rounded-lg border border-warning/20 bg-warning/5 px-3 py-2 text-center text-[10.5px] leading-relaxed text-muted-foreground">
+                Local dev: use a test inbox you control (e.g. <span className="font-medium text-foreground">you+bizpilot@yourdomain.com</span>) — never a customer&apos;s address.
+              </p>
+            )}
           </form>
         </>
       )}

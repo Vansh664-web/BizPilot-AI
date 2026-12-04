@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Bot, MessageCircle, Sparkles, Trash2, TrendingUp, UserRound, WandSparkles } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  UserRound,
+  WandSparkles,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -161,11 +172,17 @@ function ChatTab() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-      <Card className="flex min-h-[560px] flex-col border-border/70">
+      <Card className="relative flex min-h-[560px] flex-col overflow-hidden border-border/70">
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
         <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-3">
-          <div>
-            <CardTitle className="text-[15px]">Ask your business</CardTitle>
-            <p className="mt-0.5 text-[11.5px] text-muted-foreground">Grounded in your live products, invoices and expenses.</p>
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-8 place-items-center rounded-xl gradient-primary text-white shadow-md shadow-primary/25">
+              <Sparkles className="size-4" />
+            </span>
+            <div>
+              <CardTitle className="text-[15px]">Ask your business</CardTitle>
+              <p className="mt-0.5 text-[11.5px] text-muted-foreground">Grounded in your live products, invoices and expenses.</p>
+            </div>
           </div>
           {messages.length > 0 && (
             <Button variant="ghost" size="sm" onClick={clearHistory} title="Clear conversation">
@@ -185,20 +202,42 @@ function ChatTab() {
             </div>
           )}
           {!historyLoading && messages.length === 0 && !sending && (
-            <div className="m-auto max-w-sm text-center">
-              <div className="mx-auto grid size-12 place-items-center rounded-xl border border-border bg-muted/30">
-                <Bot className="size-6 text-muted-foreground" />
+            <div className="m-auto w-full max-w-md px-2 py-6 text-center">
+              <div className="relative mx-auto grid size-16 place-items-center rounded-2xl gradient-primary text-white shadow-lg shadow-primary/30 animate-pulse-glow">
+                <Sparkles className="size-7" />
+                <span className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/20" />
               </div>
-              <p className="mt-3 text-sm font-medium">No messages yet</p>
-              <p className="mt-1 text-[12px] text-muted-foreground">Try a suggested question, or ask about margins, stock or dues.</p>
+              <h3 className="mt-4 font-heading text-lg font-semibold">Ask your business anything</h3>
+              <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-muted-foreground">
+                Profit, stock, dues, customers — every answer is grounded in your own data from this workspace.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => void ask(s)}
+                    className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-[11.5px] font-medium text-primary transition-colors hover:border-primary/45 hover:bg-primary/10"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {messages.map((m) => (
             <ChatBubble key={m.id} message={m} />
           ))}
           {sending && (
-            <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-              <span className="flex gap-1"><span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:0ms]" /><span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" /><span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" /></span>
+            <div className="flex items-center gap-2.5 text-[12px] text-muted-foreground">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full gradient-primary text-white shadow-sm shadow-primary/25">
+                <Sparkles className="size-3.5" />
+              </span>
+              <span className="flex gap-1">
+                <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:0ms]" />
+                <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" />
+                <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
+              </span>
               BizPilot AI is thinking…
             </div>
           )}
@@ -207,24 +246,39 @@ function ChatTab() {
         <div className="border-t border-border/70 p-3">
           <form
             onSubmit={(e) => { e.preventDefault(); void ask(input); }}
-            className="flex gap-2"
+            className="flex items-center gap-2"
           >
-            <div className="min-w-0 flex-1">
-              <Input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about profit, stock, customers…"
-                disabled={sending}
-                className="w-full"
-              />
-            </div>
-            <Button type="submit" disabled={sending || !input.trim()}>Ask</Button>
+            <Input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask about profit, stock, customers…"
+              disabled={sending}
+              className="h-11 flex-1 rounded-xl"
+              aria-label="Ask BizPilot AI"
+            />
+            <Button
+              type="submit"
+              size="icon"
+              className="size-11 shrink-0 rounded-xl shadow-md shadow-primary/25"
+              disabled={sending || !input.trim()}
+              aria-label="Send message"
+            >
+              {sending ? (
+                <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              ) : (
+                <Send className="size-4" />
+              )}
+            </Button>
           </form>
         </div>
       </Card>
 
       <Card className="h-fit border-border/70">
-        <CardHeader className="pb-3"><CardTitle className="text-[13px]">Suggested questions</CardTitle></CardHeader>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-[13px]">
+            <Sparkles className="size-3.5 text-primary" /> Suggested questions
+          </CardTitle>
+        </CardHeader>
         <CardContent className="space-y-2">
           {SUGGESTIONS.map((s) => (
             <button
@@ -237,9 +291,12 @@ function ChatTab() {
               {s}
             </button>
           ))}
-          <p className="pt-2 text-[10.5px] leading-relaxed text-muted-foreground/70">
-            Answers come from a server-side snapshot of your business only. Nothing is sent from other tenants.
-          </p>
+          <div className="flex items-start gap-2 rounded-xl border border-success/15 bg-success/5 p-2.5 pt-2">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-success" />
+            <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+              Answers come from a server-side snapshot of your business only. Nothing is sent from other tenants.
+            </p>
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -248,18 +305,41 @@ function ChatTab() {
 
 function ChatBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === 'user';
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard can be blocked; silently keep the copy button usable.
+    }
+  };
+
   return (
     <div className={cn('flex gap-2.5', isUser && 'flex-row-reverse')}>
       <div className={cn('grid size-7 shrink-0 place-items-center rounded-full border', isUser ? 'border-border bg-muted' : 'border-primary/30 gradient-primary text-white shadow-sm shadow-primary/25')}>
         {isUser ? <UserRound className="size-3.5" /> : <Sparkles className="size-3.5" />}
       </div>
-      <div className={cn('max-w-[82%] rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed', isUser ? 'border-border/70 bg-muted/30' : 'border-border/70 bg-card')}>
+      <div className={cn('group max-w-[82%] rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed', isUser ? 'border-border/70 bg-muted/30' : 'border-border/70 bg-card shadow-sm')}>
         {isUser ? (
           <p className="whitespace-pre-wrap">{message.content}</p>
         ) : (
-          <div className="ai-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
-          </div>
+          <>
+            <div className="ai-markdown">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+              aria-label={copied ? 'Copied' : 'Copy answer'}
+            >
+              {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -455,7 +535,7 @@ function Slider({ label, value, onChange, min, max, step = 1, suffix }: { label:
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--color-primary)]"
+        className="h-2 w-full cursor-pointer rounded-full accent-[var(--primary)]"
       />
     </div>
   );

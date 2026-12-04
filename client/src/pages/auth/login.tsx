@@ -6,9 +6,9 @@ import { AuthField } from '@/pages/auth/auth-field';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useSound } from '@/hooks/use-sound';
+import { useResendCooldown } from '@/hooks/use-resend-cooldown';
+import { emailDomainSuggestion, isValidEmail, normalizeEmail } from '@/lib/email';
 import { cn } from '@/lib/utils';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -16,6 +16,7 @@ export function LoginPage() {
   const autoGuestRef = useRef(false);
   const { isGuestModeAvailable, isLoading, signIn, signInAsGuest, resendConfirmation } = useAuth();
   const { play } = useSound();
+  const { remaining: resendCooldown, active: resendCooling, start: startResendCooldown } = useResendCooldown();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,8 +27,9 @@ export function LoginPage() {
   const [result, setResult] = useState<{ code?: string; message?: string; field?: string } | null>(null);
   const [shake, setShake] = useState(false);
 
-  const emailTrimmed = email.trim();
-  const emailValid = EMAIL_RE.test(emailTrimmed);
+  const emailTrimmed = normalizeEmail(email);
+  const emailValid = isValidEmail(emailTrimmed);
+  const emailSuggestion = emailDomainSuggestion(emailTrimmed);
 
   const triggerShake = () => {
     setShake(true);
@@ -38,7 +40,7 @@ export function LoginPage() {
     event.preventDefault();
     if (submitting) return;
     if (!emailValid) {
-      setResult({ code: 'INVALID_EMAIL', message: 'Enter a valid email address.', field: 'email' });
+      setResult({ code: 'INVALID_EMAIL', message: 'Enter a valid email address, like name@company.com.', field: 'email' });
       play('error');
       triggerShake();
       return;
@@ -92,12 +94,13 @@ export function LoginPage() {
   const formError = result?.field === 'form' ? result.message : (result && !result.field ? result.message : null);
   const canResend = result?.code === 'email_not_confirmed' || result?.code === 'EMAIL_NOT_CONFIRMED';
   const handleResend = async () => {
-    if (!emailTrimmed) return;
+    if (!emailValid || resendCooling) return;
+    startResendCooldown();
     setResending(true);
     setResendMsg(null);
     const out = await resendConfirmation(emailTrimmed);
     setResending(false);
-    setResendMsg(out.message ?? (out.ok ? 'Sent.' : 'Failed to resend.'));
+    setResendMsg(out.message ?? (out.ok ? 'Confirmation email sent. Check spam too.' : 'Failed to resend.'));
   };
 
   return (
@@ -114,8 +117,17 @@ export function LoginPage() {
             </div>
             {canResend && (
               <div className="mt-2 pl-6">
-                <button type="button" className="text-[11.5px] font-medium underline underline-offset-2 hover:no-underline" onClick={() => void handleResend()} disabled={resending}>
-                  {resending ? 'Sending confirmation…' : 'Resend confirmation email'}
+                <button
+                  type="button"
+                  className="text-[11.5px] font-medium underline underline-offset-2 hover:no-underline disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={() => void handleResend()}
+                  disabled={resending || resendCooling}
+                >
+                  {resendCooling
+                    ? `Resend available in ${resendCooldown}s`
+                    : resending
+                      ? 'Sending confirmation…'
+                      : 'Resend confirmation email'}
                 </button>
                 {resendMsg && <p className="mt-1 text-[11px] text-muted-foreground">{resendMsg}</p>}
               </div>
@@ -132,7 +144,8 @@ export function LoginPage() {
           autoComplete="email"
           autoFocus
           icon={<Mail className="size-4" />}
-          error={fieldError('email') || (!emailValid && emailTrimmed ? 'Enter a valid email address.' : null)}
+          error={fieldError('email') || (!emailValid && emailTrimmed ? 'Enter a valid email address, like name@company.com.' : null)}
+          hint={!fieldError('email') && emailSuggestion ? `Did you mean ${emailSuggestion}?` : undefined}
         />
 
         <AuthField

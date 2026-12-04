@@ -32,16 +32,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.add('theme-transition');
     root.classList.toggle('dark', theme === 'dark');
     root.classList.toggle('light', theme === 'light');
     root.style.colorScheme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1020' : '#f5f7fb');
+    if (meta) meta.setAttribute('content', '#6366F1');
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
       // ignore
     }
+    const timer = window.setTimeout(() => root.classList.remove('theme-transition'), 350);
+    return () => window.clearTimeout(timer);
   }, [theme]);
 
   const value = useMemo<ThemeContextValue>(

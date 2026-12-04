@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { History, Loader2, Package, Plus, Search, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, History, Loader2, Package, Plus, Search, Upload } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -150,6 +150,8 @@ function stockStatus(stock: number, minAlert: number): 'in_stock' | 'low_stock' 
 export function InventoryPage() {
   const [searchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -236,6 +238,17 @@ export function InventoryPage() {
       return true;
     });
   }, [products, search, categoryFilter, stockFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, categoryFilter, stockFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage, pageSize],
+  );
 
   const totals = useMemo(() => {
     const totalProducts = products.length;
@@ -441,7 +454,7 @@ export function InventoryPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((p) => {
+                filtered.length > 0 && paged.map((p) => {
                   const stock = Number(p.current_stock ?? 0);
                   const pc = Number(p.purchase_price ?? 0);
                   const sp = Number(p.selling_price ?? 0);
@@ -489,9 +502,29 @@ export function InventoryPage() {
             </TableBody>
           </Table>
         </div>
+        {filtered.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
+            <p className="text-[11.5px] text-muted-foreground">
+              Showing{' '}
+              <span className="font-medium text-foreground num">
+                {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)}
+              </span>{' '}
+              of <span className="num">{filtered.length}</span> products
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
+                <ChevronLeft className="size-3.5" /> Prev
+              </Button>
+              <span className="num text-[11.5px] font-medium text-muted-foreground">
+                Page {safePage} / {totalPages}
+              </span>
+              <Button variant="outline" size="sm" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
+                Next <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
-
-      {/* Product Modal */}
       <ProductFormDialog
         open={productModalOpen}
         onOpenChange={setProductModalOpen}
@@ -720,11 +753,21 @@ function StockAdjustDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!product) return;
+    const adjustmentQty = Number(qtyStr);
+    const currentStock = Number(product.current_stock ?? 0);
+    // Negative-stock guard: prevent stock from going below zero
+    if (adjustmentQty < 0 && currentStock + adjustmentQty < 0) {
+      setSaving(false);
+      toast.error('Cannot reduce stock below zero', {
+        description: `Current stock: ${currentStock}, adjustment: ${adjustmentQty}`,
+      });
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch('/stock-movements/adjustments', {
         method: 'POST',
-        body: JSON.stringify({ product_id: product.id, qty: Number(qtyStr), reason: reason.trim() }),
+        body: JSON.stringify({ product_id: product.id, qty: adjustmentQty, reason: reason.trim() }),
       });
       toast.success('Stock adjusted');
       onOpenChange(false);

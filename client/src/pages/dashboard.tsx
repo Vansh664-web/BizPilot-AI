@@ -6,6 +6,8 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,6 +26,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -32,6 +35,8 @@ import { Badge } from '@/components/ui/badge';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DashboardAiOperatorCard } from '@/components/operator/ai-operator';
 import { PageHeader } from '@/components/layout/page-header';
+import { AreaSparkline } from '@/components/dashboard/sparkline';
+import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
 import { inr, inrCompact, pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -58,6 +63,7 @@ interface DashboardData {
   };
   recentActivity?: Array<{ id: string; reference: string; party: string; date: string; amount: number; type: 'sale' | 'purchase'; status: string }>;
   topClients?: Array<{ id: string; name: string; revenue: number; outstanding: number; reliability: string }>;
+  categories?: Array<{ name: string; revenue: number; profit: number }>;
 }
 
 const RANGES = [
@@ -69,7 +75,21 @@ const RANGES = [
 
 const CHART_COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)'];
 
+interface KpiCard {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+  color: string;
+  bg: string;
+  trend: number | null;
+  sub?: string;
+  series?: number[];
+  sparkColor?: string;
+  progress?: number;
+}
+
 export function DashboardPage() {
+  const { session, user, activeBusiness } = useAuth();
   const [range, setRange] = useState<'week' | 'month' | 'quarter' | 'year'>('month');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,47 +114,70 @@ export function DashboardPage() {
 
   const kpis = data?.kpis;
   const monthly = data?.monthly ?? [];
+  const categories = data?.categories ?? [];
+  const categoryTotal = categories.reduce((sum, c) => sum + c.revenue, 0);
 
-  const kpiCards = useMemo(() => [
-    {
-      label: 'Total Revenue',
-      value: kpis?.revenue ?? 0,
-      format: inrCompact,
-      icon: IndianRupee,
-      color: 'text-primary',
-      bg: 'from-primary/20 to-primary/5',
-      trend: data?.trends?.revenue ?? null,
-    },
-    {
-      label: 'Net Profit',
-      value: kpis?.netProfit ?? 0,
-      format: inrCompact,
-      icon: TrendingUp,
-      color: (kpis?.netProfit ?? 0) >= 0 ? 'text-success' : 'text-destructive',
-      bg: (kpis?.netProfit ?? 0) >= 0 ? 'from-success/20 to-success/5' : 'from-destructive/20 to-destructive/5',
-      trend: data?.trends?.netProfit ?? null,
-      sub: `${pct(kpis?.marginPct ?? 0)} margin`,
-    },
-    {
-      label: 'Expenses',
-      value: kpis?.expenses ?? 0,
-      format: inrCompact,
-      icon: Wallet,
-      color: 'text-warning',
-      bg: 'from-warning/20 to-warning/5',
-      trend: data?.trends?.expenses ?? null,
-    },
-    {
-      label: 'Pending Payments',
-      value: kpis?.pendingReceivables ?? kpis?.totalReceivables ?? 0,
-      format: inrCompact,
-      icon: CreditCard,
-      color: 'text-info',
-      bg: 'from-info/20 to-info/5',
-      trend: null,
-      sub: kpis?.overdueOutstanding ? `${inrCompact(kpis.overdueOutstanding)} overdue` : undefined,
-    },
-  ], [kpis, data?.trends]);
+  const kpiCards = useMemo<KpiCard[]>(() => {
+    const pending = kpis?.pendingReceivables ?? kpis?.totalReceivables ?? 0;
+    const totalReceivables = kpis?.totalReceivables ?? 0;
+    const collectedPct =
+      totalReceivables > 0
+        ? Math.max(0, Math.min(100, ((totalReceivables - pending) / totalReceivables) * 100))
+        : 100;
+    return [
+      {
+        label: 'Total Revenue',
+        value: kpis?.revenue ?? 0,
+        icon: IndianRupee,
+        color: 'text-primary',
+        bg: 'from-primary/20 to-primary/5',
+        trend: data?.trends?.revenue ?? null,
+        series: monthly.map((m) => m.revenue),
+        sparkColor: 'var(--color-chart-1)',
+      },
+      {
+        label: 'Net Profit',
+        value: kpis?.netProfit ?? 0,
+        icon: TrendingUp,
+        color: (kpis?.netProfit ?? 0) >= 0 ? 'text-success' : 'text-destructive',
+        bg: (kpis?.netProfit ?? 0) >= 0 ? 'from-success/20 to-success/5' : 'from-destructive/20 to-destructive/5',
+        trend: data?.trends?.netProfit ?? null,
+        sub: `${pct(kpis?.marginPct ?? 0)} margin`,
+        series: monthly.map((m) => m.netProfit),
+        sparkColor: 'var(--color-chart-3)',
+      },
+      {
+        label: 'Expenses',
+        value: kpis?.expenses ?? 0,
+        icon: Wallet,
+        color: 'text-warning',
+        bg: 'from-warning/20 to-warning/5',
+        trend: data?.trends?.expenses ?? null,
+        series: monthly.map((m) => m.expenses),
+        sparkColor: 'var(--color-chart-4)',
+      },
+      {
+        label: 'Pending Payments',
+        value: pending,
+        icon: CreditCard,
+        color: 'text-info',
+        bg: 'from-info/20 to-info/5',
+        trend: null,
+        sub: kpis?.overdueOutstanding ? `${inrCompact(kpis.overdueOutstanding)} overdue` : 'Awaiting collection',
+        progress: collectedPct,
+      },
+    ];
+  }, [kpis, data?.trends, monthly]);
+
+  const fullName = (
+    (session?.user?.user_metadata?.full_name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    'there'
+  ).trim();
+  const firstName = fullName.split(/\s+/)[0].replace(/^./, (c) => c.toUpperCase());
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const rangeWord = { week: 'this week', month: 'this month', quarter: 'this quarter', year: 'this year' }[range];
 
   if (loading) return <DashboardSkeleton />;
 
@@ -154,52 +197,85 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Overview"
-        title="Dashboard"
-        description="Track revenue, profit, stock, and dues — all in real time."
-        actions={
-          <div className="flex items-center gap-2">
-            <Select value={range} onValueChange={(v) => setRange(v as typeof range)}>
-              <SelectTrigger className="h-9 w-[140px] rounded-xl"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {RANGES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="sm" onClick={() => setCopilotOpen((v) => !v)}>
-              <Sparkles className="size-4" /> {copilotOpen ? 'Hide' : 'AI Copilot'}
-            </Button>
-          </div>
-        }
-      />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-primary/80">
+            {new Date().toLocaleDateString('en-IN', {
+              weekday: 'long',
+              day: '2-digit',
+              month: 'long',
+              year: 'numeric',
+            })}
+          </p>
+          <h1 className="mt-1.5 font-heading text-[26px] font-bold tracking-tight sm:text-[32px]">
+            {greeting}, <span className="gradient-text">{firstName}</span>{' '}
+            <span className="inline-block animate-float">👋</span>
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            {activeBusiness?.name ? (
+              <>
+                <span className="font-medium text-foreground/80">{activeBusiness.name}</span> ·{' '}
+              </>
+            ) : null}
+            Here&apos;s how your business is performing {rangeWord}.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Select value={range} onValueChange={(v) => setRange(v as typeof range)}>
+            <SelectTrigger className="h-9 w-[140px] rounded-xl"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {RANGES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={() => setCopilotOpen((v) => !v)}>
+            <Sparkles className="size-4" /> {copilotOpen ? 'Hide Copilot' : 'AI Copilot'}
+          </Button>
+        </div>
+      </div>
 
       <div className={cn('grid gap-6', copilotOpen && 'xl:grid-cols-[1fr_360px]')}>
         <div className="space-y-6 min-w-0">
           {/* KPI row */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {kpiCards.map((card, i) => (
-              <Card key={card.label} className={cn('hover-lift overflow-hidden animate-fade-slide-up', `stagger-${i + 1}`)}>
+              <Card key={card.label} className={cn('hover-lift group overflow-hidden animate-fade-slide-up', `stagger-${i + 1}`)}>
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[12px] font-medium text-muted-foreground">{card.label}</p>
-                      <p className={cn('mt-2 font-heading text-2xl font-bold tracking-tight num', card.color)}>
-                        <AnimatedINR value={card.value} compact />
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-                        {typeof card.trend === 'number' && (
-                          <span className={cn('inline-flex items-center gap-0.5 font-medium', card.trend >= 0 ? 'text-success' : 'text-destructive')}>
-                            {card.trend >= 0 ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
-                            {Math.abs(card.trend).toFixed(1)}%
-                          </span>
-                        )}
-                        {card.sub && <span className="text-muted-foreground">{card.sub}</span>}
-                      </div>
-                    </div>
-                    <div className={cn('grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br', card.bg)}>
-                      <card.icon className={cn('size-5', card.color)} />
+                    <p className="text-[12px] font-medium text-muted-foreground">{card.label}</p>
+                    <div className={cn('grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br transition-transform duration-200 group-hover:scale-105', card.bg)}>
+                      <card.icon className={cn('size-[18px]', card.color)} />
                     </div>
                   </div>
+                  <p className={cn('mt-1 font-heading text-[26px] font-bold leading-tight tracking-tight num', card.color)}>
+                    <AnimatedINR value={card.value} compact />
+                  </p>
+                  <div className="mt-1 flex items-center gap-2 text-[11px]">
+                    {typeof card.trend === 'number' && (
+                      <span className={cn('inline-flex items-center gap-0.5 font-semibold', card.trend >= 0 ? 'text-success' : 'text-destructive')}>
+                        {card.trend >= 0 ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
+                        {Math.abs(card.trend).toFixed(1)}%
+                      </span>
+                    )}
+                    {card.sub && <span className="truncate text-muted-foreground">{card.sub}</span>}
+                  </div>
+
+                  {card.series && card.series.length > 1 ? (
+                    <div className="pointer-events-none -mx-1 mt-2 h-12">
+                      <AreaSparkline data={card.series} color={card.sparkColor} height={48} />
+                    </div>
+                  ) : typeof card.progress === 'number' ? (
+                    <div className="mt-4">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-info to-primary transition-all duration-700"
+                          style={{ width: `${card.progress}%` }}
+                        />
+                      </div>
+                      <p className="mt-2 text-[10.5px] text-muted-foreground">
+                        {card.progress.toFixed(0)}% of receivables collected
+                      </p>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ))}
@@ -209,7 +285,7 @@ export function DashboardPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="hover-lift lg:col-span-2 animate-fade-slide-up stagger-2">
               <CardHeader className="pb-2">
-                <CardTitle className="flex items-center justify-between text-[15px]">
+                <CardTitle className="flex items-center justify-between gap-3 text-[15px]">
                   <span>Sales Trend</span>
                   <span className="text-[11px] font-normal text-muted-foreground">Revenue vs Expenses vs Profit</span>
                 </CardTitle>
@@ -241,9 +317,70 @@ export function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="hover-lift animate-fade-slide-up stagger-3">
+            <Card className="hover-lift flex flex-col animate-fade-slide-up stagger-3">
               <CardHeader className="pb-2">
-                <CardTitle className="text-[15px]">Top Products</CardTitle>
+                <CardTitle className="flex items-center justify-between gap-2 text-[15px]">
+                  <span>Revenue by Category</span>
+                  <span className="text-[10.5px] font-normal text-muted-foreground">
+                    Top {Math.min(categories.length, 4)}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-1 flex-col pt-1">
+                {categories.length > 0 ? (
+                  <>
+                    <div className="relative h-[186px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={categories}
+                            dataKey="revenue"
+                            nameKey="name"
+                            innerRadius={56}
+                            outerRadius={80}
+                            paddingAngle={3}
+                            cornerRadius={6}
+                            stroke="none"
+                            isAnimationActive={false}
+                          >
+                            {categories.map((_, i) => (
+                              <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                            ))}
+                          </Pie>
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                        <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Total</span>
+                        <span className="font-heading text-[17px] font-bold num">{inrCompact(categoryTotal)}</span>
+                      </div>
+                    </div>
+                    <div className="mt-2 space-y-2">
+                      {categories.slice(0, 4).map((c, i) => (
+                        <div key={c.name} className="flex items-center gap-2 text-[11.5px]">
+                          <span className="size-2 shrink-0 rounded-full" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
+                          <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.name}</span>
+                          <span className="shrink-0 font-semibold num">{inrCompact(c.revenue)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/10">
+                    <p className="text-[12.5px] text-muted-foreground">No category data yet</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Products + AI insights */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card className="hover-lift lg:col-span-2 animate-fade-slide-up stagger-2">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between gap-2 text-[15px]">
+                  <span>Top Products</span>
+                  <span className="text-[11px] font-normal text-muted-foreground">By revenue</span>
+                </CardTitle>
               </CardHeader>
               <CardContent className="h-[320px] pt-2">
                 {(data?.bestSelling?.length ?? 0) > 0 ? (
@@ -253,7 +390,7 @@ export function DashboardPage() {
                       <XAxis type="number" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} tickFormatter={(v) => inrCompact(v)} />
                       <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} width={90} />
                       <Tooltip content={<ChartTooltip />} />
-                      <Bar dataKey="revenue" name="Revenue" radius={[0, 8, 8, 0]} fill="#6366f1">
+                      <Bar dataKey="revenue" name="Revenue" radius={[0, 8, 8, 0]} fill="var(--color-chart-1)">
                         {(data?.bestSelling ?? []).slice(0, 5).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                       </Bar>
                     </BarChart>
@@ -261,14 +398,58 @@ export function DashboardPage() {
                 ) : <EmptyChart label="No sales data yet" />}
               </CardContent>
             </Card>
+
+            <Card className="group relative flex h-full flex-col overflow-hidden border-primary/20 animate-fade-slide-up stagger-3">
+              <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-primary/15 blur-2xl transition-opacity duration-300 group-hover:opacity-150" />
+              <div className="pointer-events-none absolute -bottom-8 -left-8 size-24 rounded-full bg-info/10 blur-2xl" />
+              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-[15px]">
+                  <span className="grid size-7 place-items-center rounded-lg gradient-primary text-white shadow-md shadow-primary/25">
+                    <Sparkles className="size-3.5" />
+                  </span>
+                  AI Insights
+                  <Badge variant="success" dot className="ml-auto text-[9px]">Live</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-1 flex-col space-y-3">
+                {(data?.recommendations?.length ?? 0) > 0 ? (
+                  data!.recommendations!.slice(0, 4).map((rec, i) => (
+                    <div key={i} className="flex gap-2.5 rounded-xl border border-primary/10 bg-primary/5 p-3 text-[12.5px] leading-relaxed text-foreground/90 transition-colors hover:border-primary/25 hover:bg-primary/10">
+                      <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-bold text-primary">
+                        {i + 1}
+                      </span>
+                      <span>{rec}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-primary/10 bg-primary/5 p-4 text-center">
+                    <Sparkles className="mx-auto size-6 text-primary/60" />
+                    <p className="mt-2 text-sm font-medium">AI is watching your business</p>
+                    <p className="mt-1 text-[12px] text-muted-foreground">Insights will appear here as your data grows.</p>
+                  </div>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-auto w-full border-primary/25 bg-primary/5 hover:bg-primary/10"
+                  onClick={() => setCopilotOpen(true)}
+                >
+                  <Bot className="size-4" /> Ask AI Copilot
+                </Button>
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Alerts + Recent + AI */}
+          {/* Alerts + recent */}
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="hover-lift animate-fade-slide-up stagger-4">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-[15px]">
                   <AlertTriangle className="size-4 text-warning" /> Low Stock Alerts
+                  {(data?.alerts?.lowStock?.length ?? 0) > 0 && (
+                    <Badge variant="warning" className="ml-auto text-[9px]">{data!.alerts!.lowStock.length}</Badge>
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -288,7 +469,7 @@ export function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="hover-lift animate-fade-slide-up stagger-5">
+            <Card className="hover-lift lg:col-span-2 animate-fade-slide-up stagger-5">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-[15px]">
                   <Boxes className="size-4 text-primary" /> Recent Transactions
@@ -312,33 +493,6 @@ export function DashboardPage() {
                   ))
                 ) : (
                   <p className="py-6 text-center text-sm text-muted-foreground">No recent transactions.</p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="hover-lift animate-fade-slide-up stagger-6 relative overflow-hidden border-primary/20">
-              <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-primary/15 blur-2xl" />
-              <div className="pointer-events-none absolute -bottom-8 -left-8 size-24 rounded-full bg-info/10 blur-2xl" />
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-[15px]">
-                  <span className="grid size-7 place-items-center rounded-lg gradient-primary text-white"><Sparkles className="size-3.5" /></span>
-                  AI Insights
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {(data?.recommendations?.length ?? 0) > 0 ? (
-                  data!.recommendations!.slice(0, 4).map((rec, i) => (
-                    <div key={i} className="flex gap-2.5 rounded-xl border border-primary/10 bg-primary/5 p-3 text-[12.5px] leading-relaxed text-foreground/90">
-                      <Bot className="mt-0.5 size-4 shrink-0 text-primary" />
-                      <span>{rec}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="rounded-xl border border-primary/10 bg-primary/5 p-4 text-center">
-                    <Sparkles className="mx-auto size-6 text-primary/60" />
-                    <p className="mt-2 text-sm font-medium">AI is watching your business</p>
-                    <p className="mt-1 text-[12px] text-muted-foreground">Insights will appear here as your data grows.</p>
-                  </div>
                 )}
               </CardContent>
             </Card>

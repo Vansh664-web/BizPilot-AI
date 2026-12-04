@@ -6,7 +6,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
 import { ThemeProvider } from '@/hooks/use-theme';
 import { VoiceActionProvider } from '@/components/voice/VoiceActionProvider';
-import { SettingsPage } from '@/pages/settings';
 
 const LoginPage = lazy(() => import('@/pages/auth/login').then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import('@/pages/auth/signup').then((m) => ({ default: m.SignupPage })));
@@ -23,6 +22,7 @@ const DocumentsPage = lazy(() => import('@/pages/documents').then((m) => ({ defa
 const AiAssistantPage = lazy(() => import('@/pages/ai-assistant').then((m) => ({ default: m.AiAssistantPage })));
 const OperatorPage = lazy(() => import('@/pages/operator').then((m) => ({ default: m.OperatorPage })));
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
+const SettingsPage = lazy(() => import('@/pages/settings').then((m) => ({ default: m.SettingsPage })));
 const ModulePlaceholder = lazy(() => import('@/pages/module-placeholder').then((m) => ({ default: m.ModulePlaceholder })));
 const NotFoundPage = lazy(() => import('@/pages/not-found').then((m) => ({ default: m.NotFoundPage })));
 
