@@ -815,7 +815,7 @@ function dashboardPayload(range: string) {
     recommendations: [
       ...(lowStock.length ? [`Reorder ${lowStock.length} low-stock items: ${lowStock.slice(0, 3).map((s) => s.name).join(', ')}.`] : []),
       ...(overdue.length ? [`Follow up with ${overdue.length} customers with overdue dues.`] : []),
-      'Guest preview data resets on refresh — add your Supabase keys to save real work.',
+      'This is sample data. Create a free account to work with your own business numbers.',
     ].slice(0, 3),
     monthly, bestSelling, highestMargin,
     alerts: { lowStock, overdue },
