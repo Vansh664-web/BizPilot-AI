@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, Square } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useVoiceActions } from './voice-context';
@@ -8,8 +8,9 @@ const langLabels: Record<string, string> = { auto: 'Auto (Hinglish)', hi: 'ह�
 
 export function VoiceCommandCenterCard() {
   const v = useVoiceActions();
-  const active = v.status === 'speaking';
-  const mode = v.status === 'speaking' ? 'speaking' : 'idle';
+  const listening = v.status === 'listening';
+  const active = v.status === 'speaking' || listening;
+  const mode = v.status === 'speaking' ? 'speaking' : listening ? 'listening' : 'idle';
 
   return (
     <Card className="overflow-hidden border-accent-rose/25 bg-card text-foreground shadow-[0_0_40px_rgba(255,30,110,0.10)]">
@@ -18,10 +19,14 @@ export function VoiceCommandCenterCard() {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-rose-hover">BizPilot Voice Copilot</p>
             <CardTitle className="mt-1 text-lg text-foreground">Voice Command Center</CardTitle>
-            <p className="mt-1 text-[12px] text-muted-foreground">Voice replies are enabled. Microphone input is not available on this device.</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              {v.isSupported
+                ? 'Tap the mic and speak in Hindi, English or Hinglish. Replies are spoken aloud.'
+                : 'Microphone is not supported in this browser. Text/chat commands still work.'}
+            </p>
           </div>
-          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${active ? 'bg-success/15 text-success' : 'bg-surface-input text-muted-foreground'}`}>
-            {v.status === 'speaking' ? 'Speaking...' : v.status === 'thinking' ? 'Thinking...' : 'Ready'}
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${active ? 'bg-success/15 text-success' : v.status === 'error' ? 'bg-destructive/15 text-destructive' : 'bg-surface-input text-muted-foreground'}`}>
+            {listening ? 'Listening...' : v.status === 'speaking' ? 'Speaking...' : v.status === 'thinking' ? 'Thinking...' : v.status === 'error' ? 'Error' : 'Ready'}
           </span>
         </div>
       </CardHeader>
@@ -29,7 +34,11 @@ export function VoiceCommandCenterCard() {
         <div className={`rounded-xl border p-3 ${active ? 'border-accent-rose/50 shadow-[0_0_24px_rgba(255,30,110,0.18)]' : 'border-border'} bg-background/40`}>
           <VoiceWaveform active={active} mode={mode} />
           <p className="mt-2 min-h-[20px] text-[12px] text-foreground/80">
-            {v.lastTranscript ? <span className="text-muted-foreground">Last: “{v.lastTranscript}”</span> : 'Microphone is off. Use text/chat to send commands; the assistant can reply by voice.'}
+            {v.interimTranscript
+              ? <span className="text-foreground">“{v.interimTranscript}”</span>
+              : v.lastTranscript
+                ? <span className="text-muted-foreground">Last: “{v.lastTranscript}”</span>
+                : 'Microphone is off. Tap Speak, or use text/chat to send commands.'}
           </p>
         </div>
 
@@ -50,6 +59,15 @@ export function VoiceCommandCenterCard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant={listening ? 'destructive' : 'default'}
+            className="rounded-full"
+            onClick={v.toggleListening}
+            disabled={!v.isSupported}
+            title={v.isSupported ? (listening ? 'Stop listening' : 'Speak a command') : 'Microphone is not supported in this browser'}
+          >
+            {listening ? <><MicOff className="size-4" /> Stop listening</> : <><Mic className="size-4" /> Speak</>}
+          </Button>
           <Button variant="outline" size="icon" className="rounded-full" onClick={() => v.setIsMuted(!v.isMuted)} aria-label={v.isMuted ? 'Unmute' : 'Mute'}>
             {v.isMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
           </Button>

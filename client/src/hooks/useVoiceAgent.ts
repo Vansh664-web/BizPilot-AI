@@ -65,6 +65,7 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaChunksRef = useRef<Blob[]>([]);
+  const mediaTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const usingFallbackRef = useRef(false);
   const fallbackPreferredRef = useRef(false);
   const continuousRef = useRef(continuous);
@@ -256,6 +257,10 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
   }, [stopAudio]);
 
   const cleanupMedia = useCallback(() => {
+    if (mediaTimeoutRef.current) {
+      clearTimeout(mediaTimeoutRef.current);
+      mediaTimeoutRef.current = null;
+    }
     try { mediaRecorderRef.current?.stream?.getTracks?.().forEach((t) => t.stop()); } catch { /* ignore */ }
     try { mediaStreamRef.current?.getTracks?.().forEach((t) => t.stop()); } catch { /* ignore */ }
     mediaRecorderRef.current = null;
@@ -344,10 +349,19 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       recorder.start();
       setInterimTranscript('');
       setStatus('listening');
+      // Never upload more than ~20 seconds of audio if the user forgets to stop.
+      mediaTimeoutRef.current = setTimeout(() => {
+        try { if (recorder.state !== 'inactive') recorder.stop(); } catch { /* ignore */ }
+      }, 20_000);
     } catch (err) {
       cleanupMedia();
       setStatus('error');
-      const msg = err instanceof Error ? err.message : 'Microphone permission denied or unavailable.';
+      const name = err instanceof DOMException ? err.name : '';
+      const msg =
+        name === 'NotAllowedError' ? 'Microphone permission was denied. Allow mic access in the browser address bar.'
+          : name === 'NotFoundError' ? 'No microphone was found on this device.'
+            : name === 'NotReadableError' ? 'The microphone is busy in another app. Close it and try again.'
+              : err instanceof Error ? err.message : 'Microphone permission denied or unavailable.';
       optionsRef.current.onError?.(msg);
     }
   }, [cleanupMedia, submitAudio, unlockSpeech]);
@@ -452,7 +466,13 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       if (statusRef.current === 'listening' && continuousRef.current) setTimeout(() => startListening(), 300);
       else if (statusRef.current === 'listening') setStatus('idle');
     };
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      fallbackPreferredRef.current = true;
+      usingFallbackRef.current = true;
+      void startMediaRecording();
+    }
   }, [submitTranscript, startMediaRecording, unlockSpeech]);
 
   const stopListening = useCallback(() => {

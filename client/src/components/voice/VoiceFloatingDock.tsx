@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Radio, Volume2, VolumeX, X, ChevronDown, MessageCircle } from 'lucide-react';
+import { Mic, MicOff, Radio, Volume2, VolumeX, X, ChevronDown, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useVoiceActions } from './voice-context';
 import { VoiceWaveform } from './VoiceWaveform';
@@ -9,8 +9,16 @@ const langLabels = { auto: 'Auto', hi: 'हिंदी', en: 'EN' } as const;
 export function VoiceFloatingDock() {
   const v = useVoiceActions();
   const [open, setOpen] = useState(false);
-  const active = v.status === 'speaking';
-  const mode = v.status === 'speaking' ? 'speaking' : 'idle';
+  const active = v.status === 'speaking' || v.status === 'listening';
+  const mode = v.status === 'speaking' ? 'speaking' : v.status === 'listening' ? 'listening' : 'idle';
+  const listening = v.status === 'listening';
+
+  const statusLabel =
+    v.status === 'listening' ? 'Listening…'
+      : v.status === 'thinking' ? 'Thinking…'
+        : v.status === 'speaking' ? 'Speaking…'
+          : v.status === 'error' ? 'Something went wrong'
+            : 'Tap the mic to speak';
 
   if (!open) {
     return (
@@ -33,7 +41,7 @@ export function VoiceFloatingDock() {
           <span className={`size-2.5 rounded-full ${active ? 'bg-success animate-pulse' : 'bg-muted-foreground/40'}`} />
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-2">BizPilot Voice</p>
-            <p className="truncate text-[11px] text-muted-foreground">{v.status === 'speaking' ? 'Speaking…' : v.status === 'thinking' ? 'Thinking…' : 'Voice replies on'}</p>
+            <p className="truncate text-[11px] text-muted-foreground">{statusLabel}</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -57,12 +65,29 @@ export function VoiceFloatingDock() {
       </div>
 
       <div className="min-h-[44px] px-3 pb-2 text-[11px] text-muted-foreground">
-        {v.lastResponse ? <p className="line-clamp-2">{v.lastResponse.spoken_response}</p> : <p className="text-muted-foreground/70">Mic is off. Ask in chat; replies can be spoken aloud.</p>}
+        {v.interimTranscript ? (
+          <p className="line-clamp-2 text-foreground/80">“{v.interimTranscript}”</p>
+        ) : v.lastTranscript ? (
+          <p className="line-clamp-2 text-foreground/80">You: “{v.lastTranscript}”</p>
+        ) : v.lastResponse ? (
+          <p className="line-clamp-2">{v.lastResponse.spoken_response}</p>
+        ) : (
+          <p className="text-muted-foreground/70">Ask in Hindi, English or Hinglish. Mic works after you allow permission.</p>
+        )}
       </div>
 
       <div className="flex items-center gap-2 border-t border-border px-3 py-3">
-        <Button variant="outline" className="flex-1 rounded-full" onClick={() => v.setIsMuted(!v.isMuted)}>
-          {v.isMuted ? <><VolumeX className="size-4" /> Unmute</> : <><Volume2 className="size-4" /> Mute</>}
+        <Button
+          variant={listening ? 'destructive' : 'default'}
+          className="flex-1 rounded-full"
+          onClick={v.toggleListening}
+          disabled={!v.isSupported}
+          title={v.isSupported ? (listening ? 'Stop listening' : 'Speak a command') : 'Microphone is not supported in this browser'}
+        >
+          {listening ? <><MicOff className="size-4" /> Stop</> : <><Mic className="size-4" /> Speak</>}
+        </Button>
+        <Button variant="outline" size="icon" className="rounded-full" onClick={() => v.setIsMuted(!v.isMuted)} aria-label={v.isMuted ? 'Unmute replies' : 'Mute replies'}>
+          {v.isMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
         </Button>
         {v.status === 'speaking' && (
           <Button variant="outline" size="icon" className="rounded-full" onClick={v.interrupt} aria-label="Interrupt">
