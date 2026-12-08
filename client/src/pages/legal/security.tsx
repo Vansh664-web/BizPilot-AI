@@ -46,9 +46,7 @@ export function SecurityPage() {
               <CardTitle className="text-base">Infrastructure</CardTitle>
             </CardHeader>
             <CardContent className="text-muted-foreground">
-              Authentication and data storage are provided via Supabase. AI features may call third-party AI APIs
-              (e.g. Google Gemini) with only the data needed to fulfill your request. We encourage you to use strong
-              passwords and keep devices secure.
+              Your account credentials and business data are stored in an encrypted, managed cloud database. AI features use a trusted third-party AI provider — only the data needed to answer your request is shared, and it is never used to train shared AI models. We encourage you to use strong passwords and keep devices secure.
             </CardContent>
           </Card>
           <Card>

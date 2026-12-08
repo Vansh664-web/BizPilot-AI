@@ -8,8 +8,6 @@ import {
   Package,
   Receipt,
   Settings,
-  ShoppingBag,
-  ShoppingCart,
   Sparkles,
   Truck,
   Users,
@@ -32,8 +30,6 @@ export interface NavGroup {
 /** Primary sidebar navigation - matches requested BizPilot IA. */
 export const SIDEBAR_NAV: NavItem[] = [
   { label: 'Dashboard', href: '/app/dashboard', icon: LayoutDashboard, description: 'Executive overview and KPIs.' },
-  { label: 'Sales', href: '/app/sales', icon: ShoppingCart, description: 'Sales orders and performance.' },
-  { label: 'Purchases', href: '/app/purchases', icon: ShoppingBag, description: 'Purchase bills and suppliers.' },
   { label: 'Inventory', href: '/app/inventory', icon: Package, description: 'Stock, valuations and reorder alerts.' },
   { label: 'Customers', href: '/app/clients', icon: Users, description: 'Customer health, ledgers and follow-ups.' },
   { label: 'Suppliers', href: '/app/suppliers', icon: Truck, description: 'Supplier records and payables.' },
