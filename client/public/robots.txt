@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /app/
+
+Sitemap: https://bizpilot-ai-psi-three.vercel.app/sitemap.xml
