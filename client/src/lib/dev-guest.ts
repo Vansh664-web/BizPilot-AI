@@ -248,6 +248,8 @@ const CUSTOMER_NAMES = [
   'Ravi Kirana Store', 'Alfa Traders', 'Beta Wholesale', 'Gamma Superstore',
   'Delta Depots', 'Epsilon Textiles', 'Zeta Importers', 'Iota Provision Store',
 ];
+// Keep the demo mostly healthy: only these three clients show deep overdue dues.
+const DEMO_CHURN_CUSTOMERS = new Set(['cust-002', 'cust-006', 'cust-007']);
 const SUPPLIER_NAMES = [
   'Sunrise Packaging Works', 'Bharat Plastics Pvt Ltd', 'Delta Textiles', 'Omega Traders',
 ];
@@ -362,10 +364,13 @@ function makeStore(): Store {
     const taxable = round2(q * rate);
     const tax = round2((taxable * gstRate) / 100);
     const total = round2(taxable + tax + (type === 'purchase' ? 120 : 0));
-    const dueDays = 15 - (i % 5) * 12; // some future, some overdue
-    const date = i < 3 ? isoDaysAgo(0) : isoDaysAgo((i * 3) % 90);
+    const isDemoChurn = type === 'sale' && DEMO_CHURN_CUSTOMERS.has(contact.id);
+    const dueDays = isDemoChurn ? -33 : 15;
+    const date = isDemoChurn
+      ? isoDaysAgo(65 + (i % 3) * 5)
+      : i < 3 ? isoDaysAgo(0) : isoDaysAgo((i * 3) % 90);
     const dueDate = dueDays >= 0 ? isoDaysAhead(dueDays) : isoDaysAgo(-dueDays);
-    const paidRatio = i % 6 === 0 ? 1 : i % 6 === 1 || i % 6 === 2 ? 0.4 : 0;
+    const paidRatio = isDemoChurn ? 0 : i % 6 === 0 ? 1 : i % 6 === 1 || i % 6 === 2 ? 0.4 : 0;
     const amountPaid = round2(total * paidRatio);
     const balance = round2(total - amountPaid);
     const status = balance <= 0.01 ? 'paid' : amountPaid > 0 ? 'partial' : 'sent';
