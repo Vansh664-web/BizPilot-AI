@@ -2,12 +2,22 @@
 
 > **Your Business. Your Data. Your AI Growth Partner.**
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-007BA7.svg)](./LICENSE)
+[![Vercel](https://img.shields.io/badge/Live-Demo-0A0A0C?logo=vercel)](https://bizpilot-ai-psi-three.vercel.app)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-0099D1?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-FF1E6E?logo=react&logoColor=white)](https://react.dev/)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres-10B981?logo=supabase&logoColor=white)](https://supabase.com/)
+
 A multi-tenant business management and AI analytics platform for Indian wholesalers,
 distributors, small manufacturers and shop owners — sales, purchases, inventory, payments,
 expenses, GST, profitability, Excel/PDF reports and Gemini-powered insights.
 
 **Stack:** React 19 + Vite 8 + Tailwind v4 + shadcn/ui + Recharts · Express 5 + TypeScript ·
 Supabase (Postgres + Auth + Storage) · Google Gemini (server-only) · Tesseract.js · jsPDF · SheetJS.
+
+**Live:** https://bizpilot-ai-psi-three.vercel.app
+
+![BizPilot AI landing page](docs/landing-hero.png)
 
 ---
 
@@ -16,7 +26,8 @@ Supabase (Postgres + Auth + Storage) · Google Gemini (server-only) · Tesseract
 Requirements: **Node 20+**, npm 10+, a Supabase project (Postgres + Auth) and a Gemini API key.
 
 ```bash
-cd "/home/vansh/BizPilot AI"
+git clone https://github.com/Vansh664-web/BizPilot-AI.git
+cd BizPilot-AI
 npm install
 
 cp client/.env.example client/.env
@@ -119,8 +130,7 @@ Guest mode is gated to development — production builds never show or accept it
 
 ## 4. Deployment
 
-**Live frontend:** https://bizpilot-ai-vansh664-webs-projects.vercel.app  
-(redirects to the current production deployment; GitHub pushes can auto-deploy via `.github/workflows/deploy.yml`)
+**Live frontend:** https://bizpilot-ai-psi-three.vercel.app
 
 The frontend and API deploy independently.
 
@@ -183,7 +193,6 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
 | `/app/transactions` | GST sales invoices and purchase bills |
 | `/app/finance` | Expense logging and P&L |
 | `/app/clients` | 360° client CRM, health/churn summary, payment ledger |
-| `/app/finance` | Expenses and P&L |
 | `/app/ocr` | Gemini + Tesseract bill extraction |
 | `/app/operator` | AI Operator: daily briefing, approvals, prepared POs/invoices/follow-ups, EOD report |
 | `/app/ai-assistant` | RAG-grounded chat, general assistant, and what-if simulator |
@@ -192,11 +201,12 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
 
 ## 7. Executive intelligence (Phase 11)
 
-- **Design system:** Obsidian dark mode (default, `#0B0C0E` canvas / `#14161A` cards) and
-  Mint-White light mode, toggled in the top bar or via `?theme=light`. All money uses Indian
+- **Design system:** forced-dark Jet Black theme (default and only mode: `#0A0A0C` canvas /
+  `#121318` cards) with Cerulean Blue primary (`#007BA7`) and Neon Rose accent (`#FF1E6E`).
+  Light-theme toggling was removed so every route renders dark. All money uses Indian
   numbering (`₹1,25,000`).
 - **Top navigation:** brand left, floating pill navigation centre, global `⌘K` search,
-  notification badge, theme toggle and profile right.
+  notification badge and profile right.
 - **Dashboard:** 12-column workspace with a docked AI copilot, AI morning briefing, four smart
   KPI cards (sparklines and arc gauges), Revenue vs Expenses / Demand vs Stock toggle, category
   donut, top clients, activity table and receivables follow-up queue.
@@ -245,3 +255,9 @@ without server keys.
 
 Binding conventions live in [`.cursorrules`](./.cursorrules) and
 [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md).
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE).
