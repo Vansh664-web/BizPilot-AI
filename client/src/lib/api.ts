@@ -91,6 +91,34 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   return payload as T;
 }
 
+/** Fetch a binary response (e.g. spoken audio) with the same auth headers. */
+export async function apiFetchAudio(path: string, init: RequestInit = {}): Promise<Blob> {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+
+  // Audio routes are public, so the in-memory guest demo can use them too.
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/api${normalized}`, {
+      ...init,
+      headers: {
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(activeBusinessId ? { 'x-business-id': activeBusinessId } : {}),
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the API server.');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(response.status, 'AUDIO_FAILED', `Audio request failed with status ${response.status}.`);
+  }
+
+  return response.blob();
+}
+
 /**
  * Real, general-purpose assistant call. This bypasses guest mode so the live
  * demo uses the deployed Vercel function instead of the in-memory preview.

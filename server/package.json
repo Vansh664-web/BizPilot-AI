@@ -2,7 +2,7 @@
   "name": "@bizpilot/server",
   "private": true,
   "version": "0.1.0",
-  "description": "BizPilot AI API \u2014 auth, business logic, Gemini, exports",
+  "description": "BizPilot AI API — auth, business logic, Gemini, exports",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -25,6 +25,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "multer": "^2.5.0",
+    "node-edge-tts": "^1.2.12",
     "tesseract.js": "^7.0.0",
     "xlsx": "^0.18.5",
     "zod": "^4.6.7"

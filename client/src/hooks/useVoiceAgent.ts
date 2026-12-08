@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiFetchAudio } from '@/lib/api';
 
 export type VoiceLanguageMode = 'auto' | 'hi' | 'en';
 export type VoiceStatus = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -74,6 +74,8 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
   const rateRef = useRef(speechRate);
   const historyRef = useRef<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
   const optionsRef = useRef(options);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechIdRef = useRef(0);
 
   useEffect(() => { continuousRef.current = continuous; }, [continuous]);
   useEffect(() => {
@@ -114,19 +116,32 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     } catch { /* ignore */ }
   }, []);
 
-  const speak = useCallback((text: string, lang: 'hi' | 'en' | 'hinglish') => {
-    const restartListening = () => {
-      if (continuousRef.current && !mutedRef.current) {
-        if (usingFallbackRef.current) void startMediaRecording();
-        else startListening();
-      } else {
-        setStatus('idle');
-      }
-    };
+  const stopAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audioRef.current = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try { audio.pause(); } catch { /* ignore */ }
+    if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+    audio.removeAttribute('src');
+    audio.load();
+  }, []);
 
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || mutedRef.current || !text.trim()) {
-      if (continuousRef.current) setTimeout(restartListening, 250);
-      else setStatus('idle');
+  const restartListening = useCallback(() => {
+    if (continuousRef.current && !mutedRef.current) {
+      if (usingFallbackRef.current) void startMediaRecording();
+      else startListening();
+    } else {
+      setStatus('idle');
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Browser voice used only when server-side speech is unavailable. */
+  const speakWithBrowser = useCallback((text: string, lang: 'hi' | 'en' | 'hinglish') => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setStatus('idle');
       return;
     }
 
@@ -162,7 +177,6 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     try {
       synth.speak(utterance);
       setTimeout(() => { try { synth.resume(); } catch { /* ignore */ } }, 250);
-      // Watchdog: some browsers never fire onend.
       const approxMs = Math.max(4000, Math.min(30000, text.length * 90));
       watchdog = setTimeout(() => {
         console.warn('[voice] speech watchdog fired');
@@ -173,13 +187,73 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
       console.warn('[voice] speak failed', e);
       finish();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [restartListening]);
+
+  const speak = useCallback(async (text: string, lang: 'hi' | 'en' | 'hinglish') => {
+    const value = text.trim();
+    if (mutedRef.current || !value) {
+      if (continuousRef.current) setTimeout(restartListening, 250);
+      else setStatus('idle');
+      return;
+    }
+
+    const speechId = ++speechIdRef.current;
+    stopAudio();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+    }
+    setStatus('speaking');
+
+    let finished = false;
+    let watchdog: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (finished || speechId !== speechIdRef.current) return;
+      finished = true;
+      if (watchdog) clearTimeout(watchdog);
+      stopAudio();
+      restartListening();
+    };
+
+    const fallback = () => {
+      if (finished || speechId !== speechIdRef.current) return;
+      finished = true;
+      if (watchdog) clearTimeout(watchdog);
+      stopAudio();
+      speakWithBrowser(value, lang);
+    };
+
+    try {
+      const blob = await apiFetchAudio('/ai/voice-tts', {
+        method: 'POST',
+        body: JSON.stringify({ text: value, language: lang }),
+      });
+      // A newer utterance or an interrupt superseded this one while waiting.
+      if (speechId !== speechIdRef.current || mutedRef.current) return;
+
+      const audio = new Audio(URL.createObjectURL(blob));
+      audioRef.current = audio;
+      audio.playbackRate = rateRef.current;
+      audio.onended = finish;
+      audio.onerror = fallback;
+
+      const approxMs = Math.max(4000, Math.min(45000, value.length * 110));
+      watchdog = setTimeout(() => {
+        console.warn('[voice] audio watchdog fired');
+        finish();
+      }, approxMs + 5000);
+
+      await audio.play();
+    } catch {
+      fallback();
+    }
+  }, [restartListening, speakWithBrowser, stopAudio]);
 
   const stopSpeaking = useCallback(() => {
+    speechIdRef.current += 1;
+    stopAudio();
     if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
     if (statusRef.current === 'speaking') setStatus('idle');
-  }, []);
+  }, [stopAudio]);
 
   const cleanupMedia = useCallback(() => {
     try { mediaRecorderRef.current?.stream?.getTracks?.().forEach((t) => t.stop()); } catch { /* ignore */ }
@@ -290,9 +364,10 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
 
   useEffect(() => () => {
     cleanupMedia();
+    stopAudio();
     try { recognitionRef.current?.stop?.(); } catch { /* ignore */ }
     if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
-  }, [cleanupMedia]);
+  }, [cleanupMedia, stopAudio]);
 
   const submitTranscript = useCallback(async (text: string) => {
     const transcript = text.trim();

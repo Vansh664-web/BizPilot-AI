@@ -2,6 +2,7 @@
 
 > **Your Business. Your Data. Your AI Growth Partner.**
 
+[![CI](https://github.com/Vansh664-web/BizPilot-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/Vansh664-web/BizPilot-AI/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-007BA7.svg)](./LICENSE)
 [![Vercel](https://img.shields.io/badge/Live-Demo-0A0A0C?logo=vercel)](https://bizpilot-ai-psi-three.vercel.app)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-0099D1?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -37,8 +38,9 @@ cp server/.env.example server/.env
 npm run dev            # API on :3001, web on :5173
 ```
 
-Open **http://localhost:5173**. The landing page's *Workspace setup* card shows whether the
-API, Supabase and Gemini are connected. Sign-up/sign-in only appear once the browser keys exist.
+Open **http://localhost:5173**. Try the demo at **http://localhost:5173/demo** — it opens a seeded,
+in-memory workspace with sample Indian trade data, no keys or signup needed. Sign-up/sign-in only
+appear once the browser keys exist.
 
 ### Environment variables
 
@@ -219,6 +221,10 @@ CORS `CLIENT_ORIGIN` must exactly match the deployed web origin.
   general questions (weather, coding, math, writing, advice), uses Gemini server-side, and can
   answer business questions from live data. Express exposes `POST /api/assistant`; Vercel demo mode
   calls the same engine through `/api/assistant`.
+- **Voice copilot:** `POST /api/ai/voice-tts` speaks replies with Microsoft Edge neural voices
+  (Indian English/Hindi, no API key or paid provider) and streams MP3 to the client. The browser
+  falls back to `speechSynthesis` when the endpoint is unavailable. Voice commands themselves run
+  through `/api/ai/voice-command` and are limited to in-app business actions.
 - **Automations:** `/api/automations/reminders`, `/restock` and `/digest` power the four
   workflows on `/app/automations`.
 
@@ -255,6 +261,12 @@ without server keys.
 
 Binding conventions live in [`.cursorrules`](./.cursorrules) and
 [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md).
+
+## Contributing
+
+Contributions are welcome — read [CONTRIBUTING.md](./CONTRIBUTING.md) and the
+[Code of Conduct](./CODE_OF_CONDUCT.md) first. Report security issues privately per
+[SECURITY.md](./SECURITY.md) instead of opening a public issue.
 
 ---
 
