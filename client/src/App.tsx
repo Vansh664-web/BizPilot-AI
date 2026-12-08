@@ -25,6 +25,17 @@ const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default:
 const SettingsPage = lazy(() => import('@/pages/settings').then((m) => ({ default: m.SettingsPage })));
 const ModulePlaceholder = lazy(() => import('@/pages/module-placeholder').then((m) => ({ default: m.ModulePlaceholder })));
 const NotFoundPage = lazy(() => import('@/pages/not-found').then((m) => ({ default: m.NotFoundPage })));
+const DemoPage = lazy(() => import('@/pages/demo').then((m) => ({ default: m.DemoPage })));
+const PricingPage = lazy(() => import('@/pages/pricing').then((m) => ({ default: m.PricingPage })));
+const PrivacyPage = lazy(() => import('@/pages/legal/privacy').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('@/pages/legal/terms').then((m) => ({ default: m.TermsPage })));
+const SecurityPage = lazy(() => import('@/pages/legal/security').then((m) => ({ default: m.SecurityPage })));
+const RefundPage = lazy(() => import('@/pages/legal/refund').then((m) => ({ default: m.RefundPage })));
+const GstBillingSoftwarePage = lazy(() => import('@/pages/seo/gst-billing').then((m) => ({ default: m.GstBillingSoftwarePage })));
+const InventoryWholesalersPage = lazy(() => import('@/pages/seo/inventory-wholesalers').then((m) => ({ default: m.InventoryWholesalersPage })));
+const ProfitTrackingPage = lazy(() => import('@/pages/seo/profit-tracking').then((m) => ({ default: m.ProfitTrackingPage })));
+const ReceivablesDistributorsPage = lazy(() => import('@/pages/seo/receivables-distributors').then((m) => ({ default: m.ReceivablesDistributorsPage })));
+const AiDashboardIndiaPage = lazy(() => import('@/pages/seo/ai-dashboard-india').then((m) => ({ default: m.AiDashboardIndiaPage })));
 
 function RouteSkeleton() {
   return (
@@ -58,6 +69,23 @@ function ProtectedApp() {
   );
 }
 
+/**
+ * /dashboard — friendly alias for the workspace dashboard.
+ * Logged out visitors are redirected to /login; signed-in users land on the real dashboard.
+ */
+function DashboardAlias() {
+  const { isLoading, session } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background">
+        <RouteSkeleton />
+      </div>
+    );
+  }
+  if (!session) return <Navigate to="/login" replace />;
+  return <Navigate to="/app/dashboard" replace />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -66,9 +94,24 @@ export default function App() {
         <Suspense fallback={<RouteSkeleton />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/gst-billing-software-for-shop" element={<GstBillingSoftwarePage />} />
+            <Route path="/inventory-management-for-wholesalers" element={<InventoryWholesalersPage />} />
+            <Route path="/profit-tracking-software-india" element={<ProfitTrackingPage />} />
+            <Route path="/receivables-management-for-distributors" element={<ReceivablesDistributorsPage />} />
+            <Route path="/ai-business-dashboard-india" element={<AiDashboardIndiaPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/security" element={<SecurityPage />} />
+            <Route path="/refund-policy" element={<RefundPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/onboarding" element={<OnboardingPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/dashboard" element={<DashboardAlias />} />
+
+            <Route element={<AppShell />}>
+              <Route path="/demo" element={<DemoPage />} />
+            </Route>
 
             <Route path="/app" element={<ProtectedApp />}>
               <Route index element={<Navigate to="/app/dashboard" replace />} />
