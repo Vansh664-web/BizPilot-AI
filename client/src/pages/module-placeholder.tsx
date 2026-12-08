@@ -34,7 +34,7 @@ export function ModulePlaceholder({ moduleKey }: { moduleKey: keyof typeof MODUL
         <Card className="overflow-hidden">
           <div className="border-b border-border bg-gradient-to-br from-primary/5 via-card to-card p-6">
             <div className="flex items-start gap-4">
-              <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-border bg-card text-primary shadow-xs">
+              <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-border bg-card text-primary-2 shadow-xs">
                 <Icon className="size-6" />
               </div>
               <div className="min-w-0">

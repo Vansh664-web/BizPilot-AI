@@ -33,7 +33,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                       cn(
                         'group flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium text-muted-foreground transition-colors',
                         'hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25',
-                        isActive && 'bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary',
+                        isActive && 'bg-primary/10 text-primary-2 hover:bg-primary/10 hover:text-primary-2',
                         collapsed && 'md:justify-center md:px-0',
                       )
                     }
@@ -74,7 +74,7 @@ export function SettingsLink({
         cn(
           'flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium text-muted-foreground transition-colors',
           'hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25',
-          isActive && 'bg-primary/10 text-primary',
+          isActive && 'bg-primary/10 text-primary-2',
           collapsed && 'md:justify-center md:px-0',
         )
       }

@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button';
 
 const LINKS = [
   { label: 'Features', href: '#features' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Pricing', href: '#pricing' },
+  { label: 'Pricing', href: '/pricing' },
   { label: 'FAQ', href: '#faq' },
+  { label: 'Demo', href: '/demo' },
 ] as const;
 
 export function LandingNavbar() {
@@ -39,15 +39,14 @@ export function LandingNavbar() {
             >
               {link.label}
             </a>
-          ))}
-        </div>
+          ))}        </div>
 
         <div className="hidden items-center gap-2 md:flex">
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/login">Log In</Link>
+            <Link to="/login">Login</Link>
           </Button>
           <Button size="sm" asChild>
-            <Link to="/signup">Start Free Trial</Link>
+            <Link to="/signup">Create Account</Link>
           </Button>
         </div>
 
@@ -78,10 +77,10 @@ export function LandingNavbar() {
             ))}
             <div className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3">
               <Button variant="outline" asChild onClick={close}>
-                <Link to="/login">Log In</Link>
+                <Link to="/login">Login</Link>
               </Button>
               <Button asChild onClick={close}>
-                <Link to="/signup">Start Free Trial</Link>
+                <Link to="/signup">Create Account</Link>
               </Button>
             </div>
           </div>

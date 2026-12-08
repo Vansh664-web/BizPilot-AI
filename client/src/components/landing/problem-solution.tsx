@@ -59,9 +59,9 @@ export function ProblemSolutionSection() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-          <Card className="border-rose-200/60 bg-rose-50/40 dark:border-rose-900/40 dark:bg-rose-950/10">
+          <Card className="border-accent-rose/25 bg-accent-rose-soft/40">
             <CardHeader>
-              <p className="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-accent-rose-hover">
                 The old way
               </p>
               <CardTitle className="mt-1 text-xl">Running on guesswork</CardTitle>
@@ -69,7 +69,7 @@ export function ProblemSolutionSection() {
             <CardContent className="space-y-5">
               {PROBLEMS.map((item) => (
                 <div key={item.title} className="flex gap-4">
-                  <div className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                  <div className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg bg-accent-rose-soft text-accent-rose-hover">
                     <item.icon className="size-5" />
                   </div>
                   <div>
@@ -81,9 +81,9 @@ export function ProblemSolutionSection() {
             </CardContent>
           </Card>
 
-          <Card className="border-emerald-200/60 bg-emerald-50/40 dark:border-emerald-900/40 dark:bg-emerald-950/10">
+          <Card className="border-success/25 bg-success/5">
             <CardHeader>
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-success">
                 The BizPilot way
               </p>
               <CardTitle className="mt-1 text-xl">Running with confidence</CardTitle>
@@ -91,7 +91,7 @@ export function ProblemSolutionSection() {
             <CardContent className="space-y-5">
               {SOLUTIONS.map((item) => (
                 <div key={item.title} className="flex gap-4">
-                  <div className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+                  <div className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg bg-success/10 text-success">
                     <item.icon className="size-5" />
                   </div>
                   <div>

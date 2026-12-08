@@ -18,9 +18,9 @@ export function NotFoundPage() {
         the sidebar.
       </p>
       <Button asChild className="mt-5">
-        <Link to="/app/dashboard">
+        <Link to="/">
           <ArrowLeft className="size-4" />
-          Back to dashboard
+          Back to home
         </Link>
       </Button>
     </div>

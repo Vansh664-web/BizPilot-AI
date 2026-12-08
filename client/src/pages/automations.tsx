@@ -215,7 +215,7 @@ export function AutomationsPage() {
                               <td className="py-2"><p className="font-medium">{item.product}</p><p className="text-[10px] text-muted-foreground">{item.sku}</p></td>
                               <td className="num text-right py-2">{item.onHand}</td>
                               <td className="num text-right py-2">{item.unitsSold30d}</td>
-                              <td className="num text-right py-2 font-semibold text-primary">{item.suggestedQty} {item.unit}</td>
+                              <td className="num text-right py-2 font-semibold text-primary-2">{item.suggestedQty} {item.unit}</td>
                               <td className="num text-right py-2">{inr(item.estimatedCost)}</td>
                             </tr>
                           ))}
@@ -341,7 +341,7 @@ function SimulatorTab() {
           <div className="space-y-1.5">
             <label className="text-[11px] font-medium">Product</label>
             <select
-              className="h-10 w-full rounded-xl border border-input bg-background px-3 text-[12px]"
+              className="h-10 w-full rounded-xl border border-input bg-surface-input px-3 text-[12px]"
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
             >

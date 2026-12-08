@@ -64,7 +64,7 @@ export function LoginPage() {
     const outcome = await signInAsGuest();
     if (outcome.ok) {
       play('login');
-      navigate('/app/dashboard', { replace: true });
+      navigate('/demo', { replace: true });
     } else {
       setResult({ code: outcome.code, message: outcome.message });
       play('error');
@@ -77,7 +77,6 @@ export function LoginPage() {
       void enterGuest();
     }
   }, [searchParams, isGuestModeAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
-
   useEffect(() => {
     const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
     const params = new URLSearchParams(hash);
@@ -190,7 +189,7 @@ export function LoginPage() {
         {isGuestModeAvailable ? (
           <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.04] p-4">
             <div className="flex items-start gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary-2">
                 <Sparkles className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
@@ -202,7 +201,6 @@ export function LoginPage() {
             </div>
             <Button
               type="button"
-              variant="outline"
               className="mt-3 w-full"
               onClick={() => void enterGuest()}
             >
@@ -218,7 +216,7 @@ export function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New to BizPilot?{' '}
-        <Link to="/signup" className="font-semibold text-primary underline-offset-4 transition-colors hover:underline">
+        <Link to="/signup" className="font-semibold text-primary-2 underline-offset-4 transition-colors hover:underline">
           Create an account
         </Link>
       </p>

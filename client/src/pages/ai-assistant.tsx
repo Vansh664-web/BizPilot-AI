@@ -104,7 +104,7 @@ export function AiAssistantPage() {
 
 function BadgeAI() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[11.5px] font-medium text-primary">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[11.5px] font-medium text-primary-2">
       <Sparkles className="size-3.5" /> gemini-3.5-flash · server-only
     </span>
   );
@@ -173,10 +173,10 @@ function ChatTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
       <Card className="relative flex min-h-[560px] flex-col overflow-hidden border-border/70">
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent-rose/60 to-transparent" />
         <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-3">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-8 place-items-center rounded-xl gradient-primary text-white shadow-md shadow-primary/25">
+            <span className="grid size-8 place-items-center rounded-xl gradient-ai text-white shadow-md shadow-accent-rose/25">
               <Sparkles className="size-4" />
             </span>
             <div>
@@ -203,7 +203,7 @@ function ChatTab() {
           )}
           {!historyLoading && messages.length === 0 && !sending && (
             <div className="m-auto w-full max-w-md px-2 py-6 text-center">
-              <div className="relative mx-auto grid size-16 place-items-center rounded-2xl gradient-primary text-white shadow-lg shadow-primary/30 animate-pulse-glow">
+              <div className="relative mx-auto grid size-16 place-items-center rounded-2xl gradient-ai text-white shadow-lg shadow-accent-rose/30 animate-pulse-glow">
                 <Sparkles className="size-7" />
                 <span className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/20" />
               </div>
@@ -217,7 +217,7 @@ function ChatTab() {
                     key={s}
                     type="button"
                     onClick={() => void ask(s)}
-                    className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-[11.5px] font-medium text-primary transition-colors hover:border-primary/45 hover:bg-primary/10"
+                    className="rounded-full border border-accent-rose/20 bg-accent-rose-soft/60 px-3 py-1.5 text-[11.5px] font-medium text-accent-rose-hover transition-colors hover:border-accent-rose/45 hover:bg-accent-rose-soft"
                   >
                     {s}
                   </button>
@@ -230,13 +230,13 @@ function ChatTab() {
           ))}
           {sending && (
             <div className="flex items-center gap-2.5 text-[12px] text-muted-foreground">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full gradient-primary text-white shadow-sm shadow-primary/25">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full gradient-ai text-white shadow-sm shadow-accent-rose/25">
                 <Sparkles className="size-3.5" />
               </span>
               <span className="flex gap-1">
-                <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:0ms]" />
-                <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" />
-                <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
+                <span className="size-1.5 animate-bounce rounded-full bg-accent-rose [animation-delay:0ms]" />
+                <span className="size-1.5 animate-bounce rounded-full bg-accent-rose [animation-delay:150ms]" />
+                <span className="size-1.5 animate-bounce rounded-full bg-accent-rose [animation-delay:300ms]" />
               </span>
               BizPilot AI is thinking…
             </div>
@@ -276,7 +276,7 @@ function ChatTab() {
       <Card className="h-fit border-border/70">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-[13px]">
-            <Sparkles className="size-3.5 text-primary" /> Suggested questions
+            <Sparkles className="size-3.5 text-primary-2" /> Suggested questions
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -319,7 +319,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
 
   return (
     <div className={cn('flex gap-2.5', isUser && 'flex-row-reverse')}>
-      <div className={cn('grid size-7 shrink-0 place-items-center rounded-full border', isUser ? 'border-border bg-muted' : 'border-primary/30 gradient-primary text-white shadow-sm shadow-primary/25')}>
+      <div className={cn('grid size-7 shrink-0 place-items-center rounded-full border', isUser ? 'border-border bg-muted' : 'border-accent-rose/30 gradient-ai text-white shadow-sm shadow-accent-rose/25')}>
         {isUser ? <UserRound className="size-3.5" /> : <Sparkles className="size-3.5" />}
       </div>
       <div className={cn('group max-w-[82%] rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed', isUser ? 'border-border/70 bg-muted/30' : 'border-border/70 bg-card shadow-sm')}>
@@ -496,7 +496,7 @@ function SimulatorTab() {
 
         {aiNote && (
           <Card className="border-primary/20 bg-primary/5">
-            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-[14px]"><Sparkles className="size-4 text-primary" /> AI risk & strategy</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-[14px]"><Sparkles className="size-4 text-primary-2" /> AI risk & strategy</CardTitle></CardHeader>
             <CardContent className="ai-markdown text-[12.5px]">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiNote}</ReactMarkdown>
             </CardContent>

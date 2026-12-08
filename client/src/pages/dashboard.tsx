@@ -129,7 +129,7 @@ export function DashboardPage() {
         label: 'Total Revenue',
         value: kpis?.revenue ?? 0,
         icon: IndianRupee,
-        color: 'text-primary',
+        color: 'text-primary-2',
         bg: 'from-primary/20 to-primary/5',
         trend: data?.trends?.revenue ?? null,
         series: monthly.map((m) => m.revenue),
@@ -160,8 +160,8 @@ export function DashboardPage() {
         label: 'Pending Payments',
         value: pending,
         icon: CreditCard,
-        color: 'text-info',
-        bg: 'from-info/20 to-info/5',
+        color: kpis?.overdueOutstanding ? 'text-destructive' : 'text-info',
+        bg: kpis?.overdueOutstanding ? 'from-destructive/20 to-destructive/5' : 'from-info/20 to-info/5',
         trend: null,
         sub: kpis?.overdueOutstanding ? `${inrCompact(kpis.overdueOutstanding)} overdue` : 'Awaiting collection',
         progress: collectedPct,
@@ -199,7 +199,7 @@ export function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-primary/80">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-primary-2">
             {new Date().toLocaleDateString('en-IN', {
               weekday: 'long',
               day: '2-digit',
@@ -267,7 +267,7 @@ export function DashboardPage() {
                     <div className="mt-4">
                       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-info to-primary transition-all duration-700"
+                          className="h-full rounded-full bg-gradient-to-r from-primary to-primary-2 transition-all duration-700"
                           style={{ width: `${card.progress}%` }}
                         />
                       </div>
@@ -399,13 +399,13 @@ export function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="group relative flex h-full flex-col overflow-hidden border-primary/20 animate-fade-slide-up stagger-3">
-              <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-primary/15 blur-2xl transition-opacity duration-300 group-hover:opacity-150" />
-              <div className="pointer-events-none absolute -bottom-8 -left-8 size-24 rounded-full bg-info/10 blur-2xl" />
-              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
+            <Card className="group relative flex h-full flex-col overflow-hidden border-accent-rose/25 animate-fade-slide-up stagger-3">
+              <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-accent-rose/15 blur-2xl transition-opacity duration-300 group-hover:opacity-150" />
+              <div className="pointer-events-none absolute -bottom-8 -left-8 size-24 rounded-full bg-primary/10 blur-2xl" />
+              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent-rose/60 to-transparent" />
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-[15px]">
-                  <span className="grid size-7 place-items-center rounded-lg gradient-primary text-white shadow-md shadow-primary/25">
+                  <span className="grid size-7 place-items-center rounded-lg gradient-ai text-white shadow-md shadow-accent-rose/25">
                     <Sparkles className="size-3.5" />
                   </span>
                   AI Insights
@@ -415,16 +415,16 @@ export function DashboardPage() {
               <CardContent className="flex flex-1 flex-col space-y-3">
                 {(data?.recommendations?.length ?? 0) > 0 ? (
                   data!.recommendations!.slice(0, 4).map((rec, i) => (
-                    <div key={i} className="flex gap-2.5 rounded-xl border border-primary/10 bg-primary/5 p-3 text-[12.5px] leading-relaxed text-foreground/90 transition-colors hover:border-primary/25 hover:bg-primary/10">
-                      <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-bold text-primary">
+                    <div key={i} className="flex gap-2.5 rounded-xl border border-accent-rose/15 bg-accent-rose-soft/60 p-3 text-[12.5px] leading-relaxed text-foreground/90 transition-colors hover:border-accent-rose/30 hover:bg-accent-rose-soft">
+                      <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-accent-rose/20 text-[9px] font-bold text-accent-rose-hover">
                         {i + 1}
                       </span>
                       <span>{rec}</span>
                     </div>
                   ))
                 ) : (
-                  <div className="rounded-xl border border-primary/10 bg-primary/5 p-4 text-center">
-                    <Sparkles className="mx-auto size-6 text-primary/60" />
+                  <div className="rounded-xl border border-accent-rose/15 bg-accent-rose-soft/60 p-4 text-center">
+                    <Sparkles className="mx-auto size-6 text-accent-rose" />
                     <p className="mt-2 text-sm font-medium">AI is watching your business</p>
                     <p className="mt-1 text-[12px] text-muted-foreground">Insights will appear here as your data grows.</p>
                   </div>
@@ -432,7 +432,7 @@ export function DashboardPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="mt-auto w-full border-primary/25 bg-primary/5 hover:bg-primary/10"
+                  className="mt-auto w-full border-accent-rose/25 bg-accent-rose-soft/60 hover:bg-accent-rose-soft"
                   onClick={() => setCopilotOpen(true)}
                 >
                   <Bot className="size-4" /> Ask AI Copilot
@@ -446,21 +446,21 @@ export function DashboardPage() {
             <Card className="hover-lift animate-fade-slide-up stagger-4">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-[15px]">
-                  <AlertTriangle className="size-4 text-warning" /> Low Stock Alerts
+                  <AlertTriangle className="size-4 text-accent-rose" /> Low Stock Alerts
                   {(data?.alerts?.lowStock?.length ?? 0) > 0 && (
-                    <Badge variant="warning" className="ml-auto text-[9px]">{data!.alerts!.lowStock.length}</Badge>
+                    <Badge variant="danger" className="ml-auto text-[9px]">{data!.alerts!.lowStock.length}</Badge>
                   )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {(data?.alerts?.lowStock?.length ?? 0) > 0 ? (
                   data!.alerts!.lowStock.slice(0, 5).map((item, i) => (
-                    <div key={i} className="flex items-center justify-between rounded-xl border border-warning/15 bg-warning/5 px-3 py-2.5">
+                    <div key={i} className="flex items-center justify-between rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2.5">
                       <div className="min-w-0">
                         <p className="truncate text-[12.5px] font-medium">{item.name}</p>
                         <p className="text-[11px] text-muted-foreground">Min: {item.min}</p>
                       </div>
-                      <Badge variant="warning" className="shrink-0">{item.stock} left</Badge>
+                      <Badge variant="danger" className="shrink-0">{item.stock} left</Badge>
                     </div>
                   ))
                 ) : (
@@ -472,13 +472,13 @@ export function DashboardPage() {
             <Card className="hover-lift lg:col-span-2 animate-fade-slide-up stagger-5">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-[15px]">
-                  <Boxes className="size-4 text-primary" /> Recent Transactions
+                  <Boxes className="size-4 text-primary-2" /> Recent Transactions
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {(data?.recentActivity?.length ?? 0) > 0 ? (
                   data!.recentActivity!.slice(0, 5).map((tx) => (
-                    <div key={tx.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/60 px-3 py-2.5 transition-colors hover:bg-muted/30">
+                    <div key={tx.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/60 px-3 py-2.5 transition-colors hover:bg-surface-hover">
                       <div className="min-w-0">
                         <p className="truncate text-[12.5px] font-medium">{tx.party || tx.reference}</p>
                         <p className="text-[11px] text-muted-foreground">{tx.reference} · {tx.date ? new Date(tx.date).toLocaleDateString('en-IN') : ''}</p>

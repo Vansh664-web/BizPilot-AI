@@ -478,7 +478,7 @@ export function InventoryPage() {
                         <div className="num">{qty(stock, 3)} {p.unit}</div>
                         <div className="mt-1">
                           {st === 'in_stock' && <Badge variant="success">In Stock</Badge>}
-                          {st === 'low_stock' && <Badge variant="warning">Low Stock</Badge>}
+                          {st === 'low_stock' && <Badge variant="danger">Low Stock</Badge>}
                           {st === 'out_of_stock' && <Badge variant="danger">Out of Stock</Badge>}
                         </div>
                       </TableCell>

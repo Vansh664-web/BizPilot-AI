@@ -50,7 +50,7 @@ function BusinessSwitcherInner({
           className="flex min-w-0 max-w-[150px] items-center gap-1.5 rounded-lg border border-border/70 bg-card px-1.5 py-1.5 text-left transition-colors hover:bg-muted/50 sm:max-w-[220px] sm:gap-2 sm:px-2"
           aria-label="Switch business"
         >
-          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-[9px] font-bold text-primary sm:size-8">
+          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-[9px] font-bold text-primary-2 sm:size-8">
             {activeBusiness ? initials(activeBusiness.name) : <Plus className="size-3.5" />}
           </span>
           <span className="hidden min-w-0 flex-1 sm:block">
@@ -66,7 +66,7 @@ function BusinessSwitcherInner({
         <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
         {businesses.map((b) => (
           <DropdownMenuItem key={b.id} onSelect={() => onSelect(b.id)} className="gap-2.5">
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-[9px] font-bold text-primary">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-[9px] font-bold text-primary-2">
               {initials(b.name)}
             </span>
             <span className="min-w-0 flex-1">
@@ -75,7 +75,7 @@ function BusinessSwitcherInner({
                 {b.business_type} · {b.currency}
               </span>
             </span>
-            {b.id === activeBusiness?.id && <Check className="size-3.5 text-primary" />}
+            {b.id === activeBusiness?.id && <Check className="size-3.5 text-primary-2" />}
           </DropdownMenuItem>
         ))}
         {!businesses.length && (

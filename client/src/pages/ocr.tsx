@@ -225,7 +225,7 @@ export function OcrPage() {
               {file && <p className="mt-2 text-[12px] text-muted-foreground">{file.name} — {(file.size / 1024).toFixed(0)} KB</p>}
             </div>
             {error && (
-              <div className="rounded-lg border border-rose-200 dark:border-rose-900/40 bg-rose-50 dark:bg-rose-950/20 px-3 py-2.5 text-[12.5px] text-rose-600 dark:text-rose-400">
+              <div className="rounded-lg border border-destructive/25 bg-destructive/15 px-3 py-2.5 text-[12.5px] text-destructive">
                 {error}
               </div>
             )}
@@ -257,7 +257,7 @@ export function OcrPage() {
             </Button>
           </CardHeader>
           <CardContent>
-            <p className="mb-3 text-[12.5px] text-amber-700 dark:text-amber-400">
+            <p className="mb-3 text-[12.5px] text-warning">
               Verify quantities, prices and product matches — nothing is posted until you save.
             </p>
             {result.notes && <p className="mb-3 text-[12px] text-muted-foreground">{result.notes}</p>}
@@ -312,7 +312,7 @@ export function OcrPage() {
                             {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                           </SelectContent>
                         </Select>
-                        {!l.product_id && <p className="mt-1 text-[10.5px] text-rose-600">Extracted as “{l.product_name}”</p>}
+                        {!l.product_id && <p className="mt-1 text-[10.5px] text-destructive">Extracted as “{l.product_name}”</p>}
                       </td>
                       <td className="text-right py-2 pr-2 text-[12.5px]">{l.quantity}</td>
                       <td className="text-right py-2 pr-2 text-[12.5px]">{l.unit}</td>

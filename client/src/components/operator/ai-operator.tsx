@@ -61,9 +61,9 @@ function greeting(): string {
 }
 
 function statusTone(status: OperatorSnapshot['briefing']['status']) {
-  if (status === 'critical') return 'bg-red-500/15 text-red-200 border-red-400/25';
-  if (status === 'watch') return 'bg-amber-400/15 text-amber-200 border-amber-300/25';
-  return 'bg-emerald-400/15 text-emerald-200 border-emerald-300/25';
+  if (status === 'critical') return 'bg-destructive/15 text-destructive border-destructive/30';
+  if (status === 'watch') return 'bg-warning/15 text-warning border-warning/30';
+  return 'bg-success/15 text-success border-success/30';
 }
 
 function statusLabel(status: OperatorSnapshot['briefing']['status']) {
@@ -80,7 +80,7 @@ function actionStatusVariant(status: OperatorAction['status']) {
 
 function priorityClass(priority: OperatorAction['priority']) {
   if (priority === 'critical') return 'bg-destructive/10 text-destructive border-destructive/20';
-  if (priority === 'high') return 'bg-warning/10 text-amber-700 dark:text-warning border-warning/25';
+  if (priority === 'high') return 'bg-warning/10 text-warning border-warning/25';
   if (priority === 'medium') return 'bg-info/10 text-info border-info/20';
   return 'bg-muted text-muted-foreground border-border';
 }
@@ -137,26 +137,26 @@ export function DashboardAiOperatorCard() {
   const metrics = data.briefing.metrics;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-[#08251c] text-white shadow-[0_18px_60px_-28px_rgba(16,185,129,0.55)]">
-      <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-emerald-400/15 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 left-1/3 size-80 rounded-full bg-cyan-400/10 blur-3xl" />
+    <section className="relative overflow-hidden rounded-2xl border border-accent-rose/25 bg-card text-foreground shadow-[0_18px_60px_-32px_rgba(255,30,110,0.35)]">
+      <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-accent-rose/15 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 left-1/3 size-80 rounded-full bg-primary/10 blur-3xl" />
       <div className="relative grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.55fr_0.9fr]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose/30 bg-accent-rose-soft px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-rose-hover">
               <Sparkles className="size-3" /> AI Operator · Live
             </span>
             <span className={cn('rounded-full border px-2.5 py-1 text-[10px] font-semibold', statusTone(data.briefing.status))}>
               {statusLabel(data.briefing.status)}
             </span>
-            <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-100/60">
+            <span className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground">
               <CalendarDays className="size-3" /> {formatDate(data.date)}
             </span>
           </div>
 
-          <p className="mt-4 text-[11.5px] font-medium text-emerald-100/60">{greeting()}, {data.business.name}</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-white sm:text-[26px]">{data.briefing.headline}</h2>
-          <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-emerald-50/75">{data.briefing.summary}</p>
+          <p className="mt-4 text-[11.5px] font-medium text-muted-foreground">{greeting()}, {data.business.name}</p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-[26px]">{data.briefing.headline}</h2>
+          <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">{data.briefing.summary}</p>
 
           <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <BriefMetric label="Billed today" value={inr(metrics.todaySales)} icon={TrendingUp} />
@@ -166,29 +166,29 @@ export function DashboardAiOperatorCard() {
           </div>
 
           {pending.length > 0 && (
-            <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.045] p-3">
+            <div className="mt-5 rounded-xl border border-border bg-surface-input/60 p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-100/70">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   <ClipboardCheck className="size-3.5" /> Needs your approval
                 </p>
-                <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">{pending.length}</span>
+                <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">{pending.length}</span>
               </div>
               <div className="space-y-2">
                 {pending.slice(0, 3).map((action) => {
                   const Icon = KIND_ICON[action.kind];
                   return (
-                    <div key={action.id} className="flex flex-col gap-2 rounded-lg border border-white/8 bg-black/10 p-2.5 sm:flex-row sm:items-center">
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-400/10 text-emerald-200">
+                    <div key={action.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background/40 p-2.5 sm:flex-row sm:items-center">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-rose-soft text-accent-rose-hover">
                         <Icon className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11.5px] font-semibold text-white">{action.title}</p>
-                        <p className="truncate text-[10.5px] text-emerald-100/55">{action.summary}</p>
+                        <p className="truncate text-[11.5px] font-semibold text-foreground">{action.title}</p>
+                        <p className="truncate text-[10.5px] text-muted-foreground">{action.summary}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Button
                           size="sm"
-                          className="h-7 rounded-full bg-emerald-400 px-2.5 text-[10.5px] text-emerald-950 hover:bg-emerald-300"
+                          className="h-7 rounded-full bg-primary px-2.5 text-[10.5px] text-primary-foreground hover:bg-primary/90"
                           disabled={busyId === action.id}
                           onClick={() => void handleApprove(action)}
                         >
@@ -197,7 +197,7 @@ export function DashboardAiOperatorCard() {
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="size-7 rounded-full text-emerald-100/60 hover:bg-white/10 hover:text-white"
+                          className="size-7 rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
                           disabled={busyId === action.id}
                           onClick={() => void handleReject(action)}
                           aria-label={`Dismiss ${action.title}`}
@@ -213,34 +213,34 @@ export function DashboardAiOperatorCard() {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px]">
-            <Link to="/app/operator" className="inline-flex items-center gap-1.5 font-semibold text-emerald-200 transition-colors hover:text-white">
+            <Link to="/app/operator" className="inline-flex items-center gap-1.5 font-semibold text-primary-2 transition-colors hover:text-foreground">
               Open AI Operator <ArrowRight className="size-3.5" />
             </Link>
             {metrics.preparedDocs > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-emerald-100/60">
-                <FileCheck2 className="size-3.5 text-emerald-300" /> {metrics.preparedDocs} document{metrics.preparedDocs === 1 ? '' : 's'} prepared
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <FileCheck2 className="size-3.5 text-success" /> {metrics.preparedDocs} document{metrics.preparedDocs === 1 ? '' : 's'} prepared
               </span>
             )}
             {metrics.collectedToday > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-emerald-100/60">
-                <Wallet className="size-3.5 text-emerald-300" /> {inr(metrics.collectedToday)} collected
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <Wallet className="size-3.5 text-success" /> {inr(metrics.collectedToday)} collected
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-black/10 p-4">
+        <div className="flex flex-col gap-4 rounded-xl border border-border bg-background/40 p-4">
           <div className="flex items-center gap-3">
             <HealthRing score={data.briefing.healthScore} />
             <div>
-              <p className="text-[11px] uppercase tracking-[0.12em] text-emerald-100/55">Business health</p>
-              <p className="text-[13px] font-semibold text-white">{statusLabel(data.briefing.status)}</p>
-              <p className="mt-0.5 text-[10.5px] text-emerald-100/55">Margin, stock and collections</p>
+              <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Business health</p>
+              <p className="text-[13px] font-semibold text-foreground">{statusLabel(data.briefing.status)}</p>
+              <p className="mt-0.5 text-[10.5px] text-muted-foreground">Margin, stock and collections</p>
             </div>
           </div>
 
-          <div className="border-t border-white/10 pt-3">
-            <p className="mb-2 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-emerald-100/55">
+          <div className="border-t border-border pt-3">
+            <p className="mb-2 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               <TriangleAlert className="size-3.5" /> What needs attention
             </p>
             <div className="space-y-2">
@@ -248,22 +248,22 @@ export function DashboardAiOperatorCard() {
                 <div key={`${risk.title}-${index}`} className="flex gap-2">
                   <span className={cn(
                     'mt-1 size-1.5 shrink-0 rounded-full',
-                    risk.level === 'critical' ? 'bg-red-400' : risk.level === 'warning' ? 'bg-amber-300' : 'bg-cyan-300',
+                    risk.level === 'critical' ? 'bg-destructive' : risk.level === 'warning' ? 'bg-warning' : 'bg-primary-2',
                   )} />
                   <div>
-                    <p className="text-[11.5px] font-medium text-white">{risk.title}</p>
-                    <p className="text-[10.5px] leading-relaxed text-emerald-100/55">{risk.detail}</p>
+                    <p className="text-[11.5px] font-medium text-foreground">{risk.title}</p>
+                    <p className="text-[10.5px] leading-relaxed text-muted-foreground">{risk.detail}</p>
                   </div>
                 </div>
               ))}
-              {!data.briefing.risks.length && <p className="text-[11px] text-emerald-100/60">Nothing urgent. Keep the momentum.</p>}
+              {!data.briefing.risks.length && <p className="text-[11px] text-muted-foreground">Nothing urgent. Keep the momentum.</p>}
             </div>
           </div>
 
-          <div className="border-t border-white/10 pt-3">
-            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-emerald-100/55">AI notes</p>
+          <div className="border-t border-border pt-3">
+            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">AI notes</p>
             {data.briefing.highlights.slice(0, 2).map((highlight) => (
-              <p key={highlight} className="mt-1 text-[10.5px] leading-relaxed text-emerald-100/65">• {highlight}</p>
+              <p key={highlight} className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">• {highlight}</p>
             ))}
           </div>
 
@@ -285,18 +285,18 @@ function BriefMetric({
   tone?: 'default' | 'warning';
 }) {
   return (
-    <div className="rounded-lg border border-white/10 bg-white/[0.045] p-2.5">
-      <div className="flex items-center gap-1.5 text-[9.5px] font-medium uppercase tracking-wide text-emerald-100/50">
-        <Icon className={cn('size-3', tone === 'warning' ? 'text-amber-300' : 'text-emerald-300')} /> {label}
+    <div className="rounded-lg border border-border bg-surface-input/60 p-2.5">
+      <div className="flex items-center gap-1.5 text-[9.5px] font-medium uppercase tracking-wide text-muted-foreground">
+        <Icon className={cn('size-3', tone === 'warning' ? 'text-warning' : 'text-success')} /> {label}
       </div>
-      <p className="num mt-1 truncate text-[14px] font-semibold text-white">{value}</p>
+      <p className="num mt-1 truncate text-[14px] font-semibold text-foreground">{value}</p>
     </div>
   );
 }
 
 function HealthRing({ score }: { score: number }) {
   const safe = Math.max(0, Math.min(100, Math.round(score)));
-  const color = safe >= 70 ? '#6ee7b7' : safe >= 45 ? '#fcd34d' : '#fca5a5';
+  const color = safe >= 70 ? '#10b981' : safe >= 45 ? '#f59e0b' : '#ff1e6e';
   return (
     <div className="relative grid size-16 shrink-0 place-items-center">
       <svg viewBox="0 0 36 36" className="size-16 -rotate-90">
@@ -312,7 +312,7 @@ function HealthRing({ score }: { score: number }) {
           strokeDasharray={`${(safe / 100) * 97.4} 97.4`}
         />
       </svg>
-      <span className="absolute num text-[15px] font-bold text-white">{safe}</span>
+      <span className="absolute num text-[15px] font-bold text-foreground">{safe}</span>
     </div>
   );
 }
@@ -578,20 +578,20 @@ export function AiOperatorWorkspace() {
 function OperatorHero({ data }: { data: OperatorSnapshot }) {
   const metrics = data.briefing.metrics;
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-[#08251c] text-white shadow-[0_18px_60px_-28px_rgba(16,185,129,0.55)]">
-      <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-emerald-400/15 blur-3xl" />
+    <section className="relative overflow-hidden rounded-2xl border border-accent-rose/25 bg-card text-foreground shadow-[0_18px_60px_-32px_rgba(255,30,110,0.35)]">
+      <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-accent-rose/15 blur-3xl" />
       <div className="relative grid gap-5 p-5 sm:p-6 lg:grid-cols-[1.6fr_0.9fr]">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose/30 bg-accent-rose-soft px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-rose-hover">
               <Sparkles className="size-3" /> AI Operator · Live
             </span>
             <span className={cn('rounded-full border px-2.5 py-1 text-[10px] font-semibold', statusTone(data.briefing.status))}>{statusLabel(data.briefing.status)}</span>
-            <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-100/60"><CalendarDays className="size-3" /> {formatDate(data.date)}</span>
+            <span className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground"><CalendarDays className="size-3" /> {formatDate(data.date)}</span>
           </div>
-          <p className="mt-4 text-[11.5px] font-medium text-emerald-100/60">{greeting()}, {data.business.name}</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-white sm:text-[26px]">{data.briefing.headline}</h2>
-          <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-emerald-50/75">{data.briefing.summary}</p>
+          <p className="mt-4 text-[11.5px] font-medium text-muted-foreground">{greeting()}, {data.business.name}</p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-[26px]">{data.briefing.headline}</h2>
+          <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">{data.briefing.summary}</p>
           <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <BriefMetric label="Billed today" value={inr(metrics.todaySales)} icon={TrendingUp} />
             <BriefMetric label="Net profit" value={inr(metrics.todayProfit)} icon={Wallet} />
@@ -599,24 +599,24 @@ function OperatorHero({ data }: { data: OperatorSnapshot }) {
             <BriefMetric label="Low stock" value={`${metrics.lowStockCount} item${metrics.lowStockCount === 1 ? '' : 's'}`} icon={PackagePlus} tone="warning" />
           </div>
         </div>
-        <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-black/10 p-4">
+        <div className="flex flex-col gap-4 rounded-xl border border-border bg-background/40 p-4">
           <div className="flex items-center gap-3">
             <HealthRing score={data.briefing.healthScore} />
             <div>
-              <p className="text-[11px] uppercase tracking-[0.12em] text-emerald-100/55">Business health</p>
-              <p className="text-[13px] font-semibold text-white">{statusLabel(data.briefing.status)}</p>
-              <p className="mt-0.5 text-[10.5px] text-emerald-100/55">Margin, stock and collections</p>
+              <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Business health</p>
+              <p className="text-[13px] font-semibold text-foreground">{statusLabel(data.briefing.status)}</p>
+              <p className="mt-0.5 text-[10.5px] text-muted-foreground">Margin, stock and collections</p>
             </div>
           </div>
-          <div className="border-t border-white/10 pt-3">
-            <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-emerald-100/55">What needs attention</p>
+          <div className="border-t border-border pt-3">
+            <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">What needs attention</p>
             <div className="space-y-2">
               {data.briefing.risks.slice(0, 3).map((risk, index) => (
                 <div key={`${risk.title}-${index}`} className="flex gap-2">
-                  <span className={cn('mt-1 size-1.5 shrink-0 rounded-full', risk.level === 'critical' ? 'bg-red-400' : risk.level === 'warning' ? 'bg-amber-300' : 'bg-cyan-300')} />
+                  <span className={cn('mt-1 size-1.5 shrink-0 rounded-full', risk.level === 'critical' ? 'bg-destructive' : risk.level === 'warning' ? 'bg-warning' : 'bg-primary-2')} />
                   <div>
-                    <p className="text-[11.5px] font-medium text-white">{risk.title}</p>
-                    <p className="text-[10.5px] leading-relaxed text-emerald-100/55">{risk.detail}</p>
+                    <p className="text-[11.5px] font-medium text-foreground">{risk.title}</p>
+                    <p className="text-[10.5px] leading-relaxed text-muted-foreground">{risk.detail}</p>
                   </div>
                 </div>
               ))}
@@ -652,7 +652,7 @@ function OperatorActionCard({
       <CardContent className="p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary-2"><Icon className="size-5" /></span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline">{KIND_LABEL[action.kind]}</Badge>
@@ -689,7 +689,7 @@ function OperatorActionCard({
 
         {action.kind === 'restock_purchase' && items.length > 0 && (
           <details className="group mt-3 rounded-xl border border-border p-3">
-            <summary className="cursor-pointer list-none text-[11.5px] font-semibold text-primary">
+            <summary className="cursor-pointer list-none text-[11.5px] font-semibold text-primary-2">
               Review {items.length} purchase line{items.length === 1 ? '' : 's'}
             </summary>
             <div className="mt-3 overflow-x-auto">
@@ -712,7 +712,7 @@ function OperatorActionCard({
                       </td>
                       <td className="num py-2 text-right">{qty(item.onHand)}</td>
                       <td className="num py-2 text-right">{qty(item.unitsSold30d)}</td>
-                      <td className="num py-2 text-right font-semibold text-primary">{qty(item.suggestedQty)} {String(item.unit ?? '')}</td>
+                      <td className="num py-2 text-right font-semibold text-primary-2">{qty(item.suggestedQty)} {String(item.unit ?? '')}</td>
                       <td className="num py-2 text-right">{inr(item.estimatedCost)}</td>
                     </tr>
                   ))}
@@ -724,7 +724,7 @@ function OperatorActionCard({
 
         {action.kind === 'payment_followups' && clients.length > 0 && (
           <details className="group mt-3 rounded-xl border border-border p-3">
-            <summary className="cursor-pointer list-none text-[11.5px] font-semibold text-primary">Review {clients.length} prepared message{clients.length === 1 ? '' : 's'}</summary>
+            <summary className="cursor-pointer list-none text-[11.5px] font-semibold text-primary-2">Review {clients.length} prepared message{clients.length === 1 ? '' : 's'}</summary>
             <div className="mt-3 space-y-2">
               {clients.map((client, index) => (
                 <div key={`${String(client.contactId)}-${index}`} className="rounded-lg border border-border bg-background/50 p-3">
@@ -749,7 +749,7 @@ function OperatorActionCard({
 
         {action.kind === 'replenishment_invoices' && clients.length > 0 && (
           <details className="group mt-3 rounded-xl border border-border p-3">
-            <summary className="cursor-pointer list-none text-[11.5px] font-semibold text-primary">Review {clients.length} draft invoice{clients.length === 1 ? '' : 's'}</summary>
+            <summary className="cursor-pointer list-none text-[11.5px] font-semibold text-primary-2">Review {clients.length} draft invoice{clients.length === 1 ? '' : 's'}</summary>
             <div className="mt-3 space-y-2">
               {clients.map((client, index) => (
                 <div key={`${String(client.contactId)}-${index}`} className="rounded-lg border border-border bg-background/50 p-3">

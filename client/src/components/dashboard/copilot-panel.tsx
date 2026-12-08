@@ -78,7 +78,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
   return (
     <aside className="flex h-full min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <span className="grid size-8 place-items-center rounded-xl bg-success/15 text-success">
+        <span className="grid size-8 place-items-center rounded-xl bg-accent-rose-soft text-accent-rose-hover">
           <Sparkles className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -107,7 +107,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
             className={cn(
               'inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
               context === item.value
-                ? 'border-primary/40 bg-primary/10 text-primary'
+                ? 'border-primary-2/40 bg-primary/15 text-primary-2'
                 : 'border-border text-muted-foreground hover:text-foreground',
             )}
           >
@@ -121,8 +121,8 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
           <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-14 w-4/5 rounded-xl" />)}</div>
         )}
         {!historyLoading && messages.length === 0 && (
-          <div className="rounded-xl border border-success/20 bg-success/5 p-3">
-            <p className="text-[12px] font-semibold text-success">Good morning 👋</p>
+          <div className="rounded-xl border border-accent-rose/20 bg-accent-rose-soft/60 p-3">
+            <p className="text-[12px] font-semibold text-accent-rose-hover">Good morning 👋</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
               Ask me anything — business or general. I can help with your dashboards, weather, stock, dues, coding, writing and advice.
             </p>
@@ -148,7 +148,7 @@ export function CopilotPanel({ onClose }: { onClose: () => void }) {
         ))}
         {loading && (
           <p className="flex items-center gap-2 text-[11.5px] text-muted-foreground">
-            <span className="size-1.5 animate-pulse rounded-full bg-success" /> Thinking…
+            <span className="size-1.5 animate-pulse rounded-full bg-accent-rose" /> Thinking…
           </p>
         )}
       </div>

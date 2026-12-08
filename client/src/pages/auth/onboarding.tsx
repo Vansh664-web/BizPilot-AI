@@ -144,11 +144,11 @@ export function OnboardingPage() {
                           : 'border-border hover:border-muted-foreground/40 hover:bg-muted/30',
                       )}
                     >
-                      <Icon className={cn('mt-0.5 size-4 shrink-0', businessType === type.value ? 'text-primary' : 'text-muted-foreground')} />
+                      <Icon className={cn('mt-0.5 size-4 shrink-0', businessType === type.value ? 'text-primary-2' : 'text-muted-foreground')} />
                       <span className="flex-1">
                         <span className="flex items-center justify-between gap-2">
                           <span className="text-[13px] font-semibold text-foreground">{type.label}</span>
-                          {businessType === type.value && <Check className="size-4 text-primary" />}
+                          {businessType === type.value && <Check className="size-4 text-primary-2" />}
                         </span>
                         <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
                           {type.description}

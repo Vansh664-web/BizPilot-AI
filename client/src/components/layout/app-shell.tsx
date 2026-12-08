@@ -15,7 +15,6 @@ import { BusinessSwitcher } from '@/components/layout/business-switcher';
 import { CommandMenu } from '@/components/layout/command-menu';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { SoundToggle } from '@/components/layout/sound-toggle';
-import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { UserMenu } from '@/components/layout/user-menu';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -115,7 +114,7 @@ export function AppShell() {
             )}
           </div>
           <div className="space-y-1">
-            {SECONDARY_NAV.slice(0, 2).map((item) => (
+            {SECONDARY_NAV.map((item) => (
               <SidebarLink key={item.href} item={item} collapsed={collapsed} />
             ))}
           </div>
@@ -252,7 +251,6 @@ export function AppShell() {
             </Button>
             <NotificationBell className="size-9 rounded-full" iconClassName="size-[17px]" />
             <SoundToggle />
-            <ThemeToggle />
             <div className="hidden xl:block"><BusinessSwitcher /></div>
             <UserMenu />
           </div>
@@ -297,16 +295,16 @@ function SidebarLink({
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           collapsed && 'justify-center px-0',
           isActive
-            ? 'bg-[var(--sidebar-active)] text-primary shadow-[inset_0_0_0_1px_rgba(99,102,241,0.12)]'
+            ? 'bg-[var(--sidebar-active)] text-primary-2 shadow-[inset_0_0_0_1px_rgba(0,123,167,0.28)]'
             : 'text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground',
         )
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && <span className="absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-full bg-gradient-to-b from-primary to-[var(--primary-2)] shadow-[0_0_10px_rgba(99,102,241,0.6)]" />}
+          {isActive && <span className="absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-full bg-gradient-to-b from-primary to-[var(--primary-2)] shadow-[0_0_10px_rgba(0,153,209,0.55)]" />}
           <Icon
-            className={cn('size-[18px] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5', isActive && 'text-primary')}
+            className={cn('size-[18px] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5', isActive && 'text-primary-2')}
             strokeWidth={isActive ? 2.2 : 1.8}
           />
           <span className={cn('truncate', collapsed && 'sr-only')}>{item.label}</span>

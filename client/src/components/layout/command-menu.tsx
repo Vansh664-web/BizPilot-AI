@@ -68,7 +68,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                   'hover:bg-muted/70 focus-visible:bg-muted/70 focus-visible:outline-none',
                 )}
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-2">
                   <item.icon className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">

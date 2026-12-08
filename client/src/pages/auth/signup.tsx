@@ -150,7 +150,7 @@ export function SignupPage() {
     >
       {!isSupabaseConfigured ? (
         <div className="rounded-2xl border border-primary/30 bg-primary/5 p-6 text-center">
-          <span className="mx-auto grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
+          <span className="mx-auto grid size-11 place-items-center rounded-xl bg-primary/10 text-primary-2">
             <Sparkles className="size-5" />
           </span>
           <p className="mt-3 text-[13px] font-semibold">Local developer preview is active</p>
@@ -162,7 +162,7 @@ export function SignupPage() {
             size="sm"
             className="mt-4"
             onClick={() => void signInAsGuest().then((outcome) => {
-              if (outcome.ok) navigate('/app/dashboard', { replace: true });
+              if (outcome.ok) navigate('/demo', { replace: true });
             })}
           >
             Open demo workspace
@@ -182,10 +182,9 @@ export function SignupPage() {
                 </div>
                 <Button
                   size="sm"
-                  variant="outline"
                   className="shrink-0"
                   onClick={() => void signInAsGuest().then((outcome) => {
-                    if (outcome.ok) navigate('/app/dashboard', { replace: true });
+                    if (outcome.ok) navigate('/demo', { replace: true });
                   })}
                 >
                   Open demo
@@ -308,7 +307,7 @@ export function SignupPage() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Already have an account?{' '}
-        <Link to="/login" className="font-semibold text-primary underline-offset-4 transition-colors hover:underline">
+        <Link to="/login" className="font-semibold text-primary-2 underline-offset-4 transition-colors hover:underline">
           Sign in
         </Link>
       </p>

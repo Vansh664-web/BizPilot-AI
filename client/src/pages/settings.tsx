@@ -19,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/sonner';
 import { apiFetch } from '@/lib/api';
 import { useSound } from '@/hooks/use-sound';
-import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 
 interface BusinessProfile {
@@ -52,7 +51,6 @@ const STATES = [
 
 export function SettingsPage() {
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
   const { enabled, volume, toggle, setVolume, play } = useSound();
 
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
@@ -212,7 +210,7 @@ export function SettingsPage() {
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-border/70 pb-4">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
+            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary-2">
               <Sun className="size-[18px]" />
             </span>
             <div>
@@ -224,56 +222,22 @@ export function SettingsPage() {
         <CardContent className="grid gap-7 p-6 sm:grid-cols-2">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Theme</p>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              {([
-                { value: 'dark' as const, label: 'Obsidian', icon: Moon },
-                { value: 'light' as const, label: 'Mint-white', icon: Sun },
-              ]).map((option) => {
-                const active = theme === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTheme(option.value)}
-                    className={cn(
-                      'rounded-xl border p-2 text-left transition-all duration-200',
-                      active
-                        ? 'border-primary/50 bg-primary/5 ring-2 ring-primary/20'
-                        : 'border-border hover:border-primary/30 hover:bg-muted/30',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'block h-14 w-full overflow-hidden rounded-lg border p-2',
-                        option.value === 'dark'
-                          ? 'border-white/10 bg-[#0a0f1e]'
-                          : 'border-slate-200 bg-[#f4f6fb]',
-                      )}
-                    >
-                      <span className="block h-2 w-10 rounded-full bg-primary/70" />
-                      <span
-                        className={cn(
-                          'mt-1.5 block h-1.5 w-16 rounded-full',
-                          option.value === 'dark' ? 'bg-white/20' : 'bg-slate-300',
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          'mt-1 block h-1.5 w-12 rounded-full',
-                          option.value === 'dark' ? 'bg-white/10' : 'bg-slate-200',
-                        )}
-                      />
-                    </span>
-                    <span className="mt-2 flex items-center gap-1.5 px-0.5 text-[12px] font-medium">
-                      {active && <Check className="size-3 text-primary" />}
-                      <option.icon className="size-3.5 text-muted-foreground" />
-                      {option.label}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="mt-3 rounded-xl border border-primary/30 bg-primary/5 p-2 ring-2 ring-primary/15">
+              <span className="block h-14 w-full overflow-hidden rounded-lg border border-border bg-[#0a0a0c] p-2">
+                <span className="block h-2 w-10 rounded-full bg-primary" />
+                <span className="mt-1.5 block h-1.5 w-16 rounded-full bg-accent-rose/60" />
+                <span className="mt-1 block h-1.5 w-12 rounded-full bg-white/10" />
+              </span>
+              <span className="mt-2 flex items-center gap-1.5 px-0.5 text-[12px] font-medium">
+                <Check className="size-3 text-primary-2" />
+                <Moon className="size-3.5 text-muted-foreground" />
+                Jet Black (locked)
+              </span>
             </div>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">
+              Cerulean Blue and Neon Rose accents on Jet Black surfaces. Light mode is disabled for
+              consistent contrast across accounting screens.
+            </p>
           </div>
 
           <div>
@@ -343,7 +307,7 @@ export function SettingsPage() {
       <Card>
         <CardHeader className="border-b border-border/70 pb-4">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
+            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary-2">
               <Building2 className="size-[18px]" />
             </span>
             <div>

@@ -23,7 +23,7 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary/80">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary-2">
             {eyebrow}
           </p>
         )}

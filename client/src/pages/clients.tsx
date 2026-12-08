@@ -295,7 +295,7 @@ export function ClientsPage() {
                     <TableRow key={c.id} className="cursor-pointer hover:bg-muted/40" onClick={() => void openProfile(c)}>
                       <TableCell>
                         <div className="flex items-center gap-2.5">
-                          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-[10px] font-bold text-primary">{c.name.slice(0, 2).toUpperCase()}</span>
+                          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-[10px] font-bold text-primary-2">{c.name.slice(0, 2).toUpperCase()}</span>
                           <div>
                             <p className="text-[12.5px] font-medium">{c.name}</p>
                             <p className="text-[10.5px] text-muted-foreground">{c.company_name || c.gstin || '—'}</p>
@@ -354,7 +354,7 @@ function DetailItem({
     <div>
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
       {href && value !== '—' ? (
-        <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" className="mt-1 flex items-center gap-1.5 text-[12.5px] text-primary hover:underline">
+        <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" className="mt-1 flex items-center gap-1.5 text-[12.5px] text-primary-2 hover:underline">
           <Icon className="size-3.5 shrink-0" />
           <span className="truncate">{value}</span>
         </a>
@@ -370,7 +370,7 @@ function DetailItem({
 
 function StatCard({ label, value, icon: Icon, tone = 'default' }: { label: string; value: string; icon: typeof Building2; tone?: 'default' | 'success' | 'warning' | 'danger' }) {
   const tones = {
-    default: 'bg-primary/10 text-primary',
+    default: 'bg-primary/10 text-primary-2',
     success: 'bg-success/10 text-success',
     warning: 'bg-warning/10 text-warning',
     danger: 'bg-destructive/10 text-destructive',
@@ -408,7 +408,7 @@ function ClientProfile({
       <Card className="exec-card overflow-hidden">
         <div className="flex flex-col gap-4 bg-gradient-to-r from-primary/10 via-card to-card p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <span className="grid size-14 place-items-center rounded-2xl bg-primary/15 text-sm font-bold text-primary">{client.name.slice(0, 2).toUpperCase()}</span>
+            <span className="grid size-14 place-items-center rounded-2xl bg-primary/15 text-sm font-bold text-primary-2">{client.name.slice(0, 2).toUpperCase()}</span>
             <div>
               <h1 className="text-xl font-semibold">{client.name}</h1>
               <p className="text-[12px] text-muted-foreground">{client.company_name || client.category || 'Client'} · {client.gstin || 'No GSTIN'}</p>
@@ -588,7 +588,7 @@ function ClientProfile({
                                   <div className="mt-2 flex flex-wrap justify-end gap-x-6 gap-y-1 text-[11px]">
                                     {h.subtotal !== undefined && <span>Subtotal <span className="num font-semibold">{inr(h.subtotal)}</span></span>}
                                     {h.tax_total !== undefined && <span>GST <span className="num font-semibold">{inr(h.tax_total)}</span></span>}
-                                    <span>Total <span className="num font-semibold text-primary">{inr(h.total)}</span></span>
+                                    <span>Total <span className="num font-semibold text-primary-2">{inr(h.total)}</span></span>
                                   </div>
                                 </TableCell>
                               </TableRow>

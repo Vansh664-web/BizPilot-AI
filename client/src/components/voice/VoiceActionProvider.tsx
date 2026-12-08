@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from '@/components/ui/sonner';
-import { useTheme } from '@/hooks/use-theme';
 import { useVoiceAgent, type VoiceAgentResponse } from '@/hooks/useVoiceAgent';
 import { VoiceActionContext, type VoiceActionContextValue, type VoiceActionLogEntry } from './voice-context';
 import { VoiceFloatingDock } from './VoiceFloatingDock';
@@ -31,7 +30,6 @@ function buildPath(route: string, filters?: Record<string, unknown>) {
 export function VoiceActionProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { theme, setTheme } = useTheme();
   const [actionLog, setActionLog] = useState<VoiceActionLogEntry[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
   const [reminder, setReminder] = useState<ReminderDraft | null>(null);
@@ -71,7 +69,7 @@ export function VoiceActionProvider({ children }: { children: React.ReactNode })
           messageEn: String(p.messageEn || ''),
         });
       } else if (cmd.type === 'toggle_theme') {
-        setTheme(theme === 'dark' ? 'light' : 'dark');
+        toast.info('Jet Black is the only theme', { description: 'Light mode is disabled to keep contrast consistent across accounting screens.' });
       } else if (cmd.type === 'export_report') {
         window.dispatchEvent(new CustomEvent('bizpilot:export-report', { detail: cmd.payload }));
         toast.info('Report export requested', { description: 'Use dashboard/report export controls if download does not start automatically.' });
@@ -100,7 +98,7 @@ export function VoiceActionProvider({ children }: { children: React.ReactNode })
       if (action.status === 'ok') toast.success(action.label);
       if (action.status === 'error') toast.error(action.label);
     }
-  }, [navigate, setTheme, theme]);
+  }, [navigate]);
 
   const handleError = useCallback((message: string) => {
     if (message.toLowerCase().includes('switching to secure gemini audio recording')) {

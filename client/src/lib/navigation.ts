@@ -4,6 +4,7 @@ import {
   Boxes,
   FileText,
   LayoutDashboard,
+  Mic,
   Package,
   Receipt,
   Settings,
@@ -44,6 +45,7 @@ export const SIDEBAR_NAV: NavItem[] = [
 
 export const SECONDARY_NAV: NavItem[] = [
   { label: 'AI Operator', href: '/app/operator', icon: Bot, description: 'Daily briefing, approvals and close-of-day.' },
+  { label: 'Voice', href: '/app/ai-assistant', icon: Mic, description: 'Talk to BizPilot in your own language.' },
   { label: 'Automations', href: '/app/automations', icon: Bot, description: 'Reminders, restock drafts and digests.' },
   { label: 'Smart OCR', href: '/app/ocr', icon: FileText, description: 'Scan a supplier bill into a purchase.' },
   { label: 'Documents', href: '/app/documents', icon: FileText, description: 'Upload documents and make them searchable.' },

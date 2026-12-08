@@ -59,7 +59,7 @@ export function statusTone(status: ServiceStatus): string {
     case 'ready':
       return 'border-success/20 bg-success/10 text-success';
     case 'missing':
-      return 'border-warning/30 bg-warning/10 text-amber-700';
+      return 'border-warning/30 bg-warning/10 text-warning';
     case 'offline':
       return 'border-destructive/20 bg-destructive/10 text-destructive';
     case 'checking':

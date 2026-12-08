@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PieChart, Pie, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { BarChart3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -167,7 +167,7 @@ function LogExpenseForm({ onSaved }: { onSaved: () => Promise<void> | void }) {
             <Label>Notes (optional)</Label>
             <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Meter deposit for lorry." />
           </div>
-          {error && <p className="col-span-2 text-[12px] text-rose-600 dark:text-rose-400">{error}</p>}
+          {error && <p className="col-span-2 text-[12px] text-destructive">{error}</p>}
           <div className="col-span-2">
             <Button type="submit" className="w-full sm:w-auto" disabled={submitting || round2(amount) <= 0}>{submitting ? 'Saving…' : 'Log expense'}</Button>
           </div>
@@ -181,16 +181,16 @@ function ProfitLossCard({ pl }: { pl: ProfitAndLoss }) {
   const rows = [
     { label: 'Gross Sales', value: pl.grossSales, tone: 'text-foreground' },
     { label: 'COGS', value: pl.cogs, tone: 'text-muted-foreground' },
-    { label: 'Gross Profit', value: pl.grossProfit, tone: 'text-emerald-600 dark:text-emerald-400' },
-    { label: 'Operating Expenses', value: pl.operatingExpenses, tone: 'text-rose-600 dark:text-rose-400' },
+    { label: 'Gross Profit', value: pl.grossProfit, tone: 'text-success' },
+    { label: 'Operating Expenses', value: pl.operatingExpenses, tone: 'text-destructive' },
     { label: 'Freight In (capitalised)', value: pl.freightIn, tone: 'text-muted-foreground' },
-    { label: 'Net Profit', value: pl.netProfit, tone: 'text-emerald-600 dark:text-emerald-400', bold: true },
+    { label: 'Net Profit', value: pl.netProfit, tone: 'text-success', bold: true },
   ];
   return (
     <Card className="border-border/70">
       <CardHeader className="flex-row items-center justify-between pb-3">
         <CardTitle className="text-[15px]">Profit & Loss — <span className="num">{inr(pl.grossSales)}</span> sales</CardTitle>
-        <p className="text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">Margin {pl.marginPct.toFixed(2)}%</p>
+        <p className="text-[12px] font-semibold text-success">Margin {pl.marginPct.toFixed(2)}%</p>
       </CardHeader>
       <CardContent>
         <TableSimple rows={rows} />
@@ -218,6 +218,14 @@ function CategoryDonut({ data, loading }: { data: ExpenseRow[]; loading: boolean
   const byCategory = new Map<string, number>();
   for (const e of data) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + Number(e.amount));
   const chartData = [...byCategory.entries()].map(([category, value]) => ({ category: CATEGORY_LABELS[category] ?? category, value: round2(value) }));
+  const chartColors = [
+    'var(--color-chart-1)',
+    'var(--color-chart-2)',
+    'var(--color-chart-3)',
+    'var(--color-chart-4)',
+    'var(--color-chart-5)',
+    'var(--color-warning)',
+  ];
   if (loading) {
     return (
       <Card>
@@ -241,11 +249,15 @@ function CategoryDonut({ data, loading }: { data: ExpenseRow[]; loading: boolean
     <Card>
       <CardHeader className="pb-3"><CardTitle className="text-[15px]">Expense Breakdown</CardTitle></CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={220}>
+        <ResponsiveContainer width="100%" height={280}>
           <PieChart>
-            <Pie data={chartData} dataKey="value" nameKey="category" cx="50%" cy="50%" outerRadius="75%" innerRadius="45%" stroke="var(--color-background)" strokeWidth={2} label fontSize={11} />
+            <Pie data={chartData} dataKey="value" nameKey="category" cx="50%" cy="50%" outerRadius="75%" innerRadius="45%" stroke="var(--color-background)" strokeWidth={2} label fontSize={11}>
+              {chartData.map((_, i) => (
+                <Cell key={i} fill={chartColors[i % chartColors.length]} />
+              ))}
+            </Pie>
             <Tooltip />
-            <Legend align="right" verticalAlign="middle" wrapperStyle={{ fontSize: 11, paddingRight: '8px' }} />
+            <Legend verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
           </PieChart>
         </ResponsiveContainer>
       </CardContent>

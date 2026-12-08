@@ -94,7 +94,7 @@ const REPORTS: ReportDefinition[] = [
     title: 'Inventory Valuation',
     description: 'Stock at weighted-average cost, retail value, movement and dead stock.',
     icon: Package,
-    tone: 'bg-amber-500/10 text-amber-700 dark:text-warning',
+    tone: 'bg-warning/10 text-warning',
   },
   {
     type: 'aging',
@@ -552,7 +552,7 @@ export function ReportsPage() {
   );
 }
 
-const CHART_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#EF4444', '#8B5CF6', '#64748B'];
+const CHART_COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)', 'var(--color-warning)'];
 
 type Drilldown = { kind: 'category' | 'row' | 'clear'; value: string };
 
@@ -617,11 +617,11 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
   if (report.type === 'profit-loss') {
     const s = report.summary as Record<string, number>;
     const data = [
-      { name: 'Revenue', value: Number(s.revenue ?? 0), fill: '#10B981' },
-      { name: 'COGS', value: Number(s.cogs ?? 0), fill: '#F59E0B' },
-      { name: 'Gross Profit', value: Number(s.grossProfit ?? 0), fill: '#38BDF8' },
-      { name: 'OpEx', value: Number(s.operatingExpenses ?? 0), fill: '#EF4444' },
-      { name: 'Net Profit', value: Number(s.netProfit ?? 0), fill: Number(s.netProfit ?? 0) >= 0 ? '#10B981' : '#EF4444' },
+      { name: 'Revenue', value: Number(s.revenue ?? 0), fill: 'var(--color-chart-1)' },
+      { name: 'COGS', value: Number(s.cogs ?? 0), fill: 'var(--color-warning)' },
+      { name: 'Gross Profit', value: Number(s.grossProfit ?? 0), fill: 'var(--color-chart-2)' },
+      { name: 'OpEx', value: Number(s.operatingExpenses ?? 0), fill: 'var(--color-destructive)' },
+      { name: 'Net Profit', value: Number(s.netProfit ?? 0), fill: Number(s.netProfit ?? 0) >= 0 ? 'var(--color-chart-3)' : 'var(--color-destructive)' },
     ];
     const expenses = report.rows
       .filter((r) => {
@@ -694,8 +694,8 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
     const statusData = [...statusCounts.values()].map((s) => ({ raw: s.status, name: s.status.replace(/\b\w/g, (c) => c.toUpperCase()), count: s.count, total: s.total }));
     const s = report.summary as Record<string, number>;
     const collectionData = [
-      { name: 'Collected', value: Number(s.totalCollected ?? 0), fill: '#10B981' },
-      { name: 'Outstanding', value: Number(s.outstanding ?? 0), fill: '#F59E0B' },
+      { name: 'Collected', value: Number(s.totalCollected ?? 0), fill: 'var(--color-chart-3)' },
+      { name: 'Outstanding', value: Number(s.outstanding ?? 0), fill: 'var(--color-warning)' },
     ];
     return (
       <div className="rounded-xl border border-border/70 bg-card p-4">
@@ -714,7 +714,7 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
                   <Bar
                   dataKey="count"
                   name="Invoices"
-                  fill="#38BDF8"
+                  fill="var(--color-chart-2)"
                   radius={[6, 6, 0, 0]}
                   isAnimationActive={false}
                   style={{ cursor: 'pointer' }}
@@ -754,7 +754,7 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
       statusMap.set(status, (statusMap.get(status) ?? 0) + 1);
     }
     const statusData = [...statusMap.entries()].map(([name, value]) => ({ name, value }));
-    const statusColor: Record<string, string> = { Active: '#10B981', 'Low Stock': '#F59E0B', 'Dead Stock': '#EF4444' };
+    const statusColor: Record<string, string> = { Active: 'var(--color-chart-3)', 'Low Stock': 'var(--color-destructive)', 'Dead Stock': 'var(--color-chart-5)' };
     return (
       <div className="rounded-xl border border-border/70 bg-card p-4">
         <p className="text-[13px] font-semibold">Inventory Value & Health</p>
@@ -769,7 +769,7 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
                   <XAxis type="number" tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="name" width={90} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
                   <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
-                  <Bar dataKey="value" name="Stock Value" fill="#38BDF8" radius={[0, 6, 6, 0]} isAnimationActive={false} />
+                  <Bar dataKey="value" name="Stock Value" fill="var(--color-chart-2)" radius={[0, 6, 6, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -791,7 +791,7 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
                     style={{ cursor: 'pointer' }}
                     onClick={(d: any) => { if (d?.name) onDrilldown({ kind: 'row', value: String(d.name) }); }}
                   >
-                    {statusData.map((d) => <Cell key={d.name} fill={statusColor[d.name] ?? '#64748B'} />)}
+                    {statusData.map((d) => <Cell key={d.name} fill={statusColor[d.name] ?? 'var(--color-chart-5)'} />)}
                   </Pie>
                   <Tooltip contentStyle={tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
@@ -834,8 +834,8 @@ function ReportChart({ report, onDrilldown }: { report: ReportPayload; onDrilldo
             <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
             <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="Receivables" fill="#10B981" radius={[6, 6, 0, 0]} isAnimationActive={false} style={{ cursor: 'pointer' }} onClick={() => onDrilldown({ kind: 'category', value: 'customer' })} />
-            <Bar dataKey="Payables" fill="#F59E0B" radius={[6, 6, 0, 0]} isAnimationActive={false} style={{ cursor: 'pointer' }} onClick={() => onDrilldown({ kind: 'category', value: 'supplier' })} />
+            <Bar dataKey="Receivables" fill="var(--color-chart-3)" radius={[6, 6, 0, 0]} isAnimationActive={false} style={{ cursor: 'pointer' }} onClick={() => onDrilldown({ kind: 'category', value: 'customer' })} />
+            <Bar dataKey="Payables" fill="var(--color-warning)" radius={[6, 6, 0, 0]} isAnimationActive={false} style={{ cursor: 'pointer' }} onClick={() => onDrilldown({ kind: 'category', value: 'supplier' })} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -880,10 +880,10 @@ function ReportTrendChart({ report }: { report: ReportPayload }) {
           <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
           <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
           <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#10B981" strokeWidth={2} dot={false} isAnimationActive={false} />
-          <Line type="monotone" dataKey="cogs" name="COGS" stroke="#F59E0B" strokeWidth={2} dot={false} isAnimationActive={false} />
-          <Line type="monotone" dataKey="expenses" name="Expenses" stroke="#EF4444" strokeWidth={2} dot={false} isAnimationActive={false} />
-          <Line type="monotone" dataKey="netProfit" name="Net Profit" stroke="#38BDF8" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="revenue" name="Revenue" stroke="var(--color-chart-3)" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="cogs" name="COGS" stroke="var(--color-warning)" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="expenses" name="Expenses" stroke="var(--color-destructive)" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="netProfit" name="Net Profit" stroke="var(--color-chart-2)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     ));
@@ -894,16 +894,16 @@ function ReportTrendChart({ report }: { report: ReportPayload }) {
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
           <defs>
-            <linearGradient id="salesTrend" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10B981" stopOpacity={0.25} /><stop offset="100%" stopColor="#10B981" stopOpacity={0} /></linearGradient>
+            <linearGradient id="salesTrend" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--color-chart-3)" stopOpacity={0.25} /><stop offset="100%" stopColor="var(--color-chart-3)" stopOpacity={0} /></linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.5} />
           <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
           <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
           <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
           <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Area type="monotone" dataKey="sales" name="Net Sales" stroke="#10B981" fill="url(#salesTrend)" strokeWidth={2} isAnimationActive={false} />
-          <Line type="monotone" dataKey="collected" name="Collected" stroke="#38BDF8" strokeWidth={2} dot={false} isAnimationActive={false} />
-          <Line type="monotone" dataKey="outstanding" name="Outstanding" stroke="#F59E0B" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Area type="monotone" dataKey="sales" name="Net Sales" stroke="var(--color-chart-3)" fill="url(#salesTrend)" strokeWidth={2} isAnimationActive={false} />
+          <Line type="monotone" dataKey="collected" name="Collected" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="outstanding" name="Outstanding" stroke="var(--color-warning)" strokeWidth={2} dot={false} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     ));
@@ -918,8 +918,8 @@ function ReportTrendChart({ report }: { report: ReportPayload }) {
           <YAxis tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
           <Tooltip contentStyle={tooltipStyle} />
           <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Bar dataKey="qtyIn" name="Qty In" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-          <Bar dataKey="qtyOut" name="Qty Out" fill="#F59E0B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="qtyIn" name="Qty In" fill="var(--color-chart-3)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="qtyOut" name="Qty Out" fill="var(--color-warning)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     ));
@@ -936,8 +936,8 @@ function ReportTrendChart({ report }: { report: ReportPayload }) {
         <YAxis tickFormatter={(v: number) => inrCompact(v)} tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
         <Tooltip formatter={(v) => inr(Number(v ?? 0))} contentStyle={tooltipStyle} />
         <Legend wrapperStyle={{ fontSize: 11 }} />
-        <Line type="monotone" dataKey="receivables" name="Receivables" stroke="#10B981" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
-        <Line type="monotone" dataKey="payables" name="Payables" stroke="#F59E0B" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+        <Line type="monotone" dataKey="receivables" name="Receivables" stroke="var(--color-chart-3)" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+        <Line type="monotone" dataKey="payables" name="Payables" stroke="var(--color-warning)" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
   ));
@@ -948,7 +948,7 @@ function ReportExplanation({ report }: { report: ReportPayload }) {
   return (
     <div className="rounded-xl border border-border/70 bg-muted/10 p-4">
       <div className="flex items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
+        <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary-2">
           <Info className="size-4" />
         </span>
         <div>
@@ -1307,7 +1307,7 @@ function ReportCell({
       )}
     >
       {linkTo && value ? (
-        <Link to={linkTo} className="text-primary underline-offset-2 hover:underline">
+        <Link to={linkTo} className="text-primary-2 underline-offset-2 hover:underline">
           {formatReportCell(value, column)}
         </Link>
       ) : formatReportCell(value, column)}

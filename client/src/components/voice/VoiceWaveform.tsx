@@ -10,8 +10,8 @@ export function VoiceWaveform({ active, mode }: { active: boolean; mode: 'listen
     let raf = 0;
     const bars = 24;
     const styles = getComputedStyle(document.documentElement);
-    const primary = styles.getPropertyValue('--primary').trim() || '#6366f1';
-    const primary2 = styles.getPropertyValue('--primary-2').trim() || '#8b5cf6';
+    const primary = styles.getPropertyValue('--primary').trim() || '#007ba7';
+    const primary2 = styles.getPropertyValue('--accent-rose').trim() || '#ff1e6e';
     const draw = (t: number) => {
       const w = canvas.width = canvas.clientWidth * devicePixelRatio;
       const h = canvas.height = canvas.clientHeight * devicePixelRatio;

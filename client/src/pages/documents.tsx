@@ -109,7 +109,7 @@ export function DocumentsPage() {
         onClick={() => fileRef.current?.click()}
       >
         <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-          <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+          <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary-2">
             <UploadCloud className="size-6" />
           </span>
           <p className="text-[13px] font-semibold">{uploading ? 'Reading and indexing…' : 'Click to upload a document'}</p>

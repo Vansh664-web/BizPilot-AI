@@ -3,7 +3,6 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, ReceiptText, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Brand } from '@/components/brand';
-import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { cn } from '@/lib/utils';
 
 const STATS = [
@@ -32,7 +31,7 @@ const STATS = [
     label: 'Hours saved by AI',
     value: '4.2h',
     delta: 'per week',
-    deltaClass: 'text-primary',
+    deltaClass: 'text-primary-2',
     icon: Sparkles,
   },
 ];
@@ -55,19 +54,15 @@ export function AuthShell({
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-background">
-      <div className="absolute right-4 top-4 z-30 sm:right-6 sm:top-5">
-        <ThemeToggle />
-      </div>
-
       <div className="relative grid min-h-dvh w-full lg:grid-cols-[54%_46%]">
         {/* Left panel */}
         <div className="relative hidden overflow-hidden border-r border-border/60 bg-[var(--sidebar-bg)] lg:flex lg:flex-col">
           {/* Aurora mesh */}
           <div className="pointer-events-none absolute inset-0">
             <div className="absolute -left-24 -top-24 size-[520px] rounded-full bg-primary/25 blur-[130px]" />
-            <div className="absolute -right-16 top-1/4 size-[420px] rounded-full bg-[var(--primary-2)]/25 blur-[120px]" />
-            <div className="absolute -bottom-24 left-1/4 size-[460px] rounded-full bg-[var(--primary-3)]/15 blur-[130px]" />
-            <div className="absolute left-1/2 top-1/2 size-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-info/10 blur-[100px]" />
+            <div className="absolute -right-16 top-1/4 size-[420px] rounded-full bg-[var(--primary-2)]/20 blur-[120px]" />
+            <div className="absolute -bottom-24 left-1/4 size-[460px] rounded-full bg-[var(--accent-rose)]/12 blur-[130px]" />
+            <div className="absolute left-1/2 top-1/2 size-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-info/8 blur-[100px]" />
             <div
               className="absolute inset-0 opacity-[0.05]"
               style={{
@@ -92,10 +87,10 @@ export function AuthShell({
             </div>
 
             <div className="max-w-lg">
-              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary backdrop-blur">
+              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-accent-rose/30 bg-accent-rose-soft px-3 py-1 text-[11px] font-semibold text-accent-rose-hover backdrop-blur">
                 <span className="relative flex size-1.5">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent-rose opacity-75" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-accent-rose" />
                 </span>
                 AI-native business OS
               </span>
@@ -126,7 +121,7 @@ export function AuthShell({
                     style={reduceMotion ? undefined : { animationDelay: `${i * 0.6}s` }}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary-2">
                         <stat.icon className="size-4" />
                       </span>
                       <span className={`text-[10.5px] font-semibold ${stat.deltaClass}`}>{stat.delta}</span>
@@ -141,7 +136,7 @@ export function AuthShell({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
               <span className="flex items-center gap-2">
                 <span className="flex -space-x-2">
-                  {['from-primary to-primary-2', 'from-primary-2 to-primary-3', 'from-info to-primary'].map((g, i) => (
+                  {['from-primary to-primary-2', 'from-primary-2 to-primary', 'from-primary to-primary-2/80'].map((g, i) => (
                     <span
                       key={i}
                       className={`grid size-6 place-items-center rounded-full bg-gradient-to-br ${g} text-[8px] font-bold text-white ring-2 ring-[var(--sidebar-bg)]`}
@@ -167,8 +162,8 @@ export function AuthShell({
             </div>
 
             <div className="relative overflow-hidden rounded-[26px] border border-border/70 bg-card/80 p-6 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_24px_64px_-24px_rgba(0,0,0,0.35)] backdrop-blur-2xl sm:p-8">
-              <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary/70 to-transparent" />
-              <div className="pointer-events-none absolute -right-16 -top-16 size-40 rounded-full bg-primary/10 blur-3xl" />
+              <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary-2/70 to-transparent" />
+              <div className="pointer-events-none absolute -right-16 -top-16 size-40 rounded-full bg-accent-rose/10 blur-3xl" />
 
               <div className="relative mb-6">
                 <h2 className="font-heading text-[26px] font-semibold leading-tight tracking-tight sm:text-[28px]">

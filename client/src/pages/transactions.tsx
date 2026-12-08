@@ -100,11 +100,11 @@ function statusPill(status: string) {
     case 'paid':
       return 'border-success/20 bg-success/10 text-success';
     case 'partial':
-      return 'border-warning/30 bg-warning/10 text-amber-600 dark:text-amber-400';
+      return 'border-warning/30 bg-warning/10 text-warning';
     case 'overdue':
-      return 'border-rose-200 dark:border-rose-900/40 bg-rose-50/60 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400';
+      return 'border-destructive/25 bg-destructive/15 text-destructive';
     case 'cancelled':
-      return 'border-rose-200 dark:border-rose-900/40 bg-rose-50/60 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400';
+      return 'border-destructive/25 bg-destructive/15 text-destructive';
     default:
       return 'border-border bg-muted/50 text-muted-foreground';
   }
@@ -531,7 +531,7 @@ function SheetBuilder({
                         </SelectContent>
                       </Select>
                       {warn && (
-                        <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                        <p className="text-[11px] text-destructive">
                           Warning: {product.name} has {qty(product.current_stock)} on hand — you entered{' '}
                           {qty(line.qty)}.
                         </p>
@@ -571,7 +571,7 @@ function SheetBuilder({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-rose-600"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
                         onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}
                       >
                         <Trash2 className="size-3.5" />
@@ -631,7 +631,7 @@ function SheetBuilder({
           {stockWarnings.length > 0 && (
             <div className="space-y-0.5">
               {stockWarnings.map((w) => (
-                <p key={w} className="text-[12px] text-rose-600 dark:text-rose-400">{w}</p>
+                <p key={w} className="text-[12px] text-destructive">{w}</p>
               ))}
             </div>
           )}

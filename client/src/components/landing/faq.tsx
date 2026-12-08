@@ -7,7 +7,23 @@ const FAQS = [
   },
   {
     q: 'Is my data secure?',
-    a: 'Yes. Your data is stored securely with tenant isolation, and sensitive keys never live in the browser. Row-level security ensures each business can only access its own records.',
+    a: 'Yes. Each business gets a private workspace. Your staff and other businesses cannot see your records. Sensitive keys never live in the browser, and access is checked on every request.',
+  },
+  {
+    q: 'Can I export my data?',
+    a: 'Yes. From the Reports & Export Center you can download any report as Excel or PDF anytime — your numbers stay yours, even if you stop using BizPilot.',
+  },
+  {
+    q: 'Can I delete my account?',
+    a: 'Yes. You can delete records inside the app whenever you want. For full account or workspace deletion, contact support and we will remove your data from active systems within a reasonable period.',
+  },
+  {
+    q: 'How is my data backed up?',
+    a: 'Your data lives in an encrypted, managed cloud database. Deleted data is removed from active systems within a reasonable period, with backups retained only as long as operationally required.',
+  },
+  {
+    q: 'Is my data used to train AI?',
+    a: 'No. We never train public AI models on your private business data. Your data is only sent to our AI provider to answer your request, and it is not used to build or improve shared models.',
   },
   {
     q: 'Do I need accounting knowledge to use it?',
@@ -28,7 +44,7 @@ export function FaqSection() {
     <section id="faq" className="scroll-mt-24 py-20 lg:py-28">
       <div className="mx-auto max-w-4xl px-6">
         <div className="mb-12 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">FAQ</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary-2">FAQ</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Frequently asked questions</h2>
           <p className="mt-4 text-lg text-muted-foreground">Quick answers to help you get started with confidence.</p>
         </div>

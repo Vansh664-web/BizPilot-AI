@@ -59,7 +59,7 @@ export function AIAssistantPanel() {
             <div
               key={i}
               className={msg.role === 'user'
-                ? 'self-end bg-primary/20 text-primary p-2 rounded-md max-w-70'
+                ? 'self-end bg-primary/20 text-primary-2 p-2 rounded-md max-w-70'
                 : 'self-start bg-card text-muted-foreground p-2 rounded-md max-w-70'}
             >
               {msg.content}

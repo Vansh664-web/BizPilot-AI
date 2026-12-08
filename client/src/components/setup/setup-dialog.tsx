@@ -102,12 +102,12 @@ export function SetupDialog({
         <div className="space-y-3">
           <div>
             <p className="mb-1.5 flex items-center gap-2 text-xs font-semibold">
-              <span className="grid size-4 place-items-center rounded-full bg-primary/10 text-[9px] font-bold text-primary">
+              <span className="grid size-4 place-items-center rounded-full bg-primary/10 text-[9px] font-bold text-primary-2">
                 1
               </span>
               Browser keys — <code className="text-[11px] text-muted-foreground">client/.env</code>
             </p>
-            <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-100">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-[#0a0a0c] p-3 text-[11px] leading-relaxed text-foreground">
               <code>{`cp client/.env.example client/.env
 # Fill in every VITE_* value from your Supabase project.
 # VITE_API_URL is optional in development (Vite proxies /api).`}</code>
@@ -116,12 +116,12 @@ export function SetupDialog({
 
           <div>
             <p className="mb-1.5 flex items-center gap-2 text-xs font-semibold">
-              <span className="grid size-4 place-items-center rounded-full bg-primary/10 text-[9px] font-bold text-primary">
+              <span className="grid size-4 place-items-center rounded-full bg-primary/10 text-[9px] font-bold text-primary-2">
                 2
               </span>
               Server keys — <code className="text-[11px] text-muted-foreground">server/.env</code>
             </p>
-            <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-100">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-[#0a0a0c] p-3 text-[11px] leading-relaxed text-foreground">
               <code>{`cp server/.env.example server/.env
 # Fill in the Supabase, database and Gemini values.
 # The exact variable names are documented in README.md.

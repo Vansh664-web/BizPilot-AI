@@ -12,7 +12,7 @@ interface StatCardProps {
   className?: string;
 }
 
-export function StatCard({ label, value, sub, icon: Icon, colorClass = 'text-primary', bgClass = 'from-primary/20 to-primary/5', className }: StatCardProps) {
+export function StatCard({ label, value, sub, icon: Icon, colorClass = 'text-primary-2', bgClass = 'from-primary/20 to-primary/5', className }: StatCardProps) {
   return (
     <Card className={cn('hover-lift overflow-hidden', className)}>
       <CardContent className="p-5">

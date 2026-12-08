@@ -41,17 +41,17 @@ export function AuthField({
     <div className="space-y-1.5">
       <div
         className={cn(
-          'group relative rounded-xl border bg-card/50 transition-all duration-200',
+          'group relative rounded-xl border bg-surface-input transition-all duration-200',
           focused
-            ? 'border-primary/60 bg-card ring-[3px] ring-ring/20 shadow-[0_0_24px_-8px_var(--primary)]'
-            : 'border-input hover:border-primary/30',
+            ? 'border-accent-rose/60 bg-surface-input ring-[3px] ring-[var(--accent-rose-soft)] shadow-[0_0_24px_-8px_var(--accent-rose)]'
+            : 'border-input hover:border-primary/40',
           error && 'border-destructive/60 ring-2 ring-destructive/10',
         )}
       >
         <span
           className={cn(
             'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-200',
-            focused ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground/70',
+            focused ? 'text-accent-rose-hover' : 'text-muted-foreground group-hover:text-foreground/70',
           )}
         >
           {icon}
@@ -81,7 +81,7 @@ export function AuthField({
           className={cn(
             'pointer-events-none absolute left-10 origin-left transition-all duration-200',
             active
-              ? 'top-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-primary'
+              ? 'top-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-accent-rose-hover'
               : 'top-1/2 -translate-y-1/2 text-sm text-muted-foreground',
           )}
         >

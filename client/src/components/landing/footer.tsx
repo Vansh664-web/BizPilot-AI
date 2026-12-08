@@ -3,13 +3,20 @@ import { Link } from 'react-router-dom';
 const PRODUCT_LINKS = [
   { label: 'Features', href: '#features' },
   { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Pricing', href: '#pricing' },
+  { label: 'Pricing', href: '/pricing' },
   { label: 'FAQ', href: '#faq' },
 ];
 
 const COMPANY_LINKS = [
   { label: 'Log In', href: '/login', internal: true },
   { label: 'Start Free Trial', href: '/signup', internal: true },
+];
+
+const LEGAL_LINKS = [
+  { label: 'Privacy Policy', href: '/privacy' },
+  { label: 'Terms of Service', href: '/terms' },
+  { label: 'Security', href: '/security' },
+  { label: 'Refund Policy', href: '/refund-policy' },
 ];
 
 export function LandingFooter() {
@@ -50,6 +57,19 @@ export function LandingFooter() {
             <h3 className="text-sm font-semibold text-foreground">Get started</h3>
             <ul className="mt-4 space-y-2.5">
               {COMPANY_LINKS.map((link) => (
+                <li key={link.label}>
+                  <Link
+                    to={link.href}
+                    className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <h3 className="mt-6 text-sm font-semibold text-foreground">Legal</h3>
+            <ul className="mt-4 space-y-2.5">
+              {LEGAL_LINKS.map((link) => (
                 <li key={link.label}>
                   <Link
                     to={link.href}

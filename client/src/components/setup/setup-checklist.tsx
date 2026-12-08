@@ -55,7 +55,7 @@ export function SetupChecklist({
               'rounded-full border px-2 py-0.5 text-[10.5px] font-semibold',
               allReady
                 ? 'border-success/20 bg-success/10 text-success'
-                : 'border-warning/30 bg-warning/10 text-amber-700',
+                : 'border-warning/30 bg-warning/10 text-warning',
             )}
           >
             {ready}/3
