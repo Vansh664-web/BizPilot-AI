@@ -837,12 +837,35 @@ voiceAgentRouter.post('/voice-command', requireAuth, requireBusiness, validateBo
       if (parsed.requires_confirmation && !response.ui_commands.some((c) => c.type === 'confirmation_required')) {
         response.ui_commands.push({ type: 'confirmation_required', payload: { message: response.spoken_response } });
       }
+    } else if (finalText) {
+      // Some models reply with prose instead of the requested JSON. Keep the
+      // answer instead of replacing it with a generic apology.
+      response.display_markdown = finalText;
+      response.spoken_response = finalText
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/[#*_`>|]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 400);
     }
 
+    if (!response.spoken_response && response.display_markdown) {
+      response.spoken_response = response.display_markdown.replace(/\s+/g, ' ').trim().slice(0, 400);
+    }
     if (!response.spoken_response) {
-      response.spoken_response = response.language === 'hi'
-        ? 'Maaf kijiye, main abhi command process nahi kar paya. Kripya dobara boliye.'
-        : 'Sorry, I could not process that command. Please try again.';
+      const done = response.executed_actions.filter((action) => action.status === 'ok');
+      const waiting = response.executed_actions.filter((action) => action.status === 'pending_confirmation');
+      if (done.length > 0) {
+        response.spoken_response = `Done: ${done.map((action) => action.label).join(', ')}`;
+        response.display_markdown = done.map((action) => `✅ ${action.label}`).join('\n');
+      } else if (waiting.length > 0) {
+        response.spoken_response = 'I have prepared the action. Please approve it to save the change.';
+        response.display_markdown = waiting.map((action) => `⏳ ${action.label}`).join('\n');
+      } else {
+        response.spoken_response = response.language === 'hi'
+          ? 'Maaf kijiye, main abhi command process nahi kar paya. Kripya dobara boliye.'
+          : 'Sorry, I could not process that command. Please try again.';
+      }
     }
     if (!response.display_markdown) response.display_markdown = response.spoken_response;
     await insertVoiceMessage(admin, ctx, 'assistant', response.spoken_response);
