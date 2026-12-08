@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
 import { ThemeProvider } from '@/hooks/use-theme';
 import { VoiceActionProvider } from '@/components/voice/VoiceActionProvider';
+import { PageMeta } from '@/components/seo/page-meta';
 
 const LoginPage = lazy(() => import('@/pages/auth/login').then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import('@/pages/auth/signup').then((m) => ({ default: m.SignupPage })));
@@ -89,6 +90,7 @@ function DashboardAlias() {
 export default function App() {
   return (
     <BrowserRouter>
+      <PageMeta />
       <ThemeProvider>
       <AuthProvider>
         <Suspense fallback={<RouteSkeleton />}>
