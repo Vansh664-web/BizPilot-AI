@@ -22,8 +22,8 @@ const OcrPage = lazy(() => import('@/pages/ocr').then((m) => ({ default: m.OcrPa
 const DocumentsPage = lazy(() => import('@/pages/documents').then((m) => ({ default: m.DocumentsPage })));
 const AiAssistantPage = lazy(() => import('@/pages/ai-assistant').then((m) => ({ default: m.AiAssistantPage })));
 const OperatorPage = lazy(() => import('@/pages/operator').then((m) => ({ default: m.OperatorPage })));
-const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import('@/pages/settings').then((m) => ({ default: m.SettingsPage })));
+const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
 const ModulePlaceholder = lazy(() => import('@/pages/module-placeholder').then((m) => ({ default: m.ModulePlaceholder })));
 const NotFoundPage = lazy(() => import('@/pages/not-found').then((m) => ({ default: m.NotFoundPage })));
 const DemoPage = lazy(() => import('@/pages/demo').then((m) => ({ default: m.DemoPage })));
@@ -125,6 +125,7 @@ export default function App() {
               <Route path="invoices" element={<TransactionsPage />} />
               <Route path="transactions" element={<TransactionsPage />} />
               <Route path="finance" element={<FinancePage />} />
+              <Route path="expenses" element={<ModulePlaceholder moduleKey="finance" />} />
               <Route path="clients" element={<ClientsPage />} />
               <Route path="crm" element={<Navigate to="/app/clients" replace />} />
               <Route path="ocr" element={<OcrPage />} />
@@ -132,6 +133,7 @@ export default function App() {
               <Route path="automations" element={<AutomationsPage />} />
               <Route path="operator" element={<OperatorPage />} />
               <Route path="ai-assistant" element={<AiAssistantPage />} />
+              <Route path="ai" element={<Navigate to="/app/ai-assistant" replace />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
