@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { CheckCircle2, Eye, Package, Plus, Trash2, TrendingUp } from 'lucide-react';
+import { CheckCircle2, Download, Eye, Package, Plus, Share2, Trash2, TrendingUp } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toast } from '@/components/ui/sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { apiFetch } from '@/lib/api';
+import { downloadInvoicePdf, shareInvoicePdf } from '@/lib/invoice-pdf';
 import { inr, qty } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -80,7 +81,13 @@ interface TransactionDetail extends Transaction {
     qty: number;
     rate: number;
     discount_pct: number;
+    discount_amount?: number;
     taxable_value: number;
+    gst_rate?: number;
+    cgst_amount?: number;
+    sgst_amount?: number;
+    igst_amount?: number;
+    tax_amount?: number;
     line_total: number;
     unit_cost: number;
   }>;
@@ -118,7 +125,7 @@ const TABS = [
 ] as const;
 
 export function TransactionsPage() {
-  const { activeBusinessId } = useAuth();
+  const { activeBusinessId, activeBusiness } = useAuth();
   const { pathname } = useLocation();
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>(() =>
     pathname.endsWith('/purchases') ? 'purchase' : pathname.endsWith('/sales') ? 'sale' : 'all',
@@ -286,6 +293,8 @@ export function TransactionsPage() {
         data={detail}
         onClose={() => setDetail(null)}
         open={detail !== null}
+        businessName={activeBusiness?.name ?? null}
+        businessGstin={activeBusiness?.gstin ?? null}
       />
     </div>
   );
@@ -702,7 +711,55 @@ function SheetBuilder({
 // Detail modal — view + print any transaction
 // ---------------------------------------------------------------------------
 
-function TransactionDetailModal({ data, onClose, open }: { data: TransactionDetail | null; onClose: () => void; open: boolean }) {
+function TransactionDetailModal({
+  data,
+  onClose,
+  open,
+  businessName,
+  businessGstin,
+}: {
+  data: TransactionDetail | null;
+  onClose: () => void;
+  open: boolean;
+  businessName?: string | null;
+  businessGstin?: string | null;
+}) {
+  const [pdfBusy, setPdfBusy] = useState<'download' | 'share' | null>(null);
+
+  async function invoiceContext() {
+    return { businessName, businessGstin };
+  }
+
+  async function onDownloadPdf() {
+    if (!data) return;
+    setPdfBusy('download');
+    try {
+      await downloadInvoicePdf(data, await invoiceContext());
+      toast.success('Invoice PDF downloaded');
+    } catch (err) {
+      toast.error('Could not create invoice PDF', { description: err instanceof Error ? err.message : '' });
+    } finally {
+      setPdfBusy(null);
+    }
+  }
+
+  async function onSharePdf() {
+    if (!data) return;
+    setPdfBusy('share');
+    try {
+      const result = await shareInvoicePdf(data, await invoiceContext());
+      if (result === 'downloaded') {
+        toast.success('Sharing not supported here — PDF downloaded', { description: 'Share the downloaded invoice file.' });
+      } else if (result === 'shared') {
+        toast.success('Invoice shared');
+      }
+    } catch (err) {
+      toast.error('Could not share invoice PDF', { description: err instanceof Error ? err.message : '' });
+    } finally {
+      setPdfBusy(null);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="max-w-2xl">
@@ -782,6 +839,18 @@ function TransactionDetailModal({ data, onClose, open }: { data: TransactionDeta
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Close</Button>
           <Button variant="outline" onClick={() => window.print()}>Print</Button>
+          {data?.type === 'sale' && (
+            <>
+              <Button variant="outline" onClick={() => void onDownloadPdf()} disabled={pdfBusy !== null}>
+                <Download className="size-3.5" />
+                {pdfBusy === 'download' ? 'Preparing…' : 'Download PDF'}
+              </Button>
+              <Button onClick={() => void onSharePdf()} disabled={pdfBusy !== null}>
+                <Share2 className="size-3.5" />
+                {pdfBusy === 'share' ? 'Preparing…' : 'Share'}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
