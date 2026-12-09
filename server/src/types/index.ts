@@ -1,4 +1,4 @@
-export type MemberRole = 'owner' | 'admin' | 'accountant' | 'staff';
+export type MemberRole = 'owner' | 'admin' | 'accountant' | 'staff' | 'sales_staff' | 'inventory_staff' | 'viewer';
 
 export type DocumentStatus = 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'cancelled';
 

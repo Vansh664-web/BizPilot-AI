@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -34,6 +34,13 @@ interface ProfitAndLoss {
   marginPct: number;
 }
 
+interface OpenBill {
+  type: 'sale' | 'purchase';
+  due_date: string | null;
+  balance: number;
+  status: string;
+}
+
 const CATEGORY_LABELS: Record<string, string> = {
   transport: 'Transportation',
   freight: 'Freight',
@@ -54,16 +61,20 @@ export function FinancePage() {
   const { activeBusinessId } = useAuth();
   const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
   const [pl, setPl] = useState<ProfitAndLoss | null>(null);
+  const [openBills, setOpenBills] = useState<OpenBill[]>([]);
   const [loading, setLoading] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const [e, p] = await Promise.all([
+      const [e, p, t] = await Promise.all([
         apiFetch<{ data: ExpenseRow[] }>('/expenses'),
         apiFetch<ProfitAndLoss>('/expenses/finance'),
+        apiFetch<{ data: OpenBill[] }>('/transactions?type=all&limit=200').catch(() => ({ data: [] as OpenBill[] })),
       ]);
       setExpenses(e.data ?? []);
       setPl(p);
+      setOpenBills(t.data ?? []);
     } catch (err) {
       toast.error('Failed to load financial data', { description: err instanceof Error ? err.message : '' });
     } finally {
@@ -73,9 +84,41 @@ export function FinancePage() {
 
   useEffect(() => { if (activeBusinessId) void load(); }, [load, activeBusinessId]);
 
+  const copyForSheets = async () => {
+    if (!pl) return;
+    const rows: Array<[string, string | number]> = [
+      ['Metric', 'Value'],
+      ['Gross Sales', pl.grossSales],
+      ['COGS', pl.cogs],
+      ['Gross Profit', pl.grossProfit],
+      ['Operating Expenses', pl.operatingExpenses],
+      ['Freight In', pl.freightIn],
+      ['Net Profit', pl.netProfit],
+      ['Gross Margin %', Number((pl.grossSales > 0 ? (pl.grossProfit / pl.grossSales) * 100 : 0).toFixed(2))],
+      ['Net Margin %', Number(pl.marginPct.toFixed(2))],
+    ];
+    for (const e of expenses) {
+      rows.push([`Expense: ${CATEGORY_LABELS[e.category] ?? e.category} — ${e.vendor ?? e.notes ?? 'misc'}`, e.amount]);
+    }
+    const text = rows.map((r) => r.join('\t')).join('\n');
+    await navigator.clipboard.writeText(text);
+    toast.success('Copied for Sheets');
+  };
+
+  const shownExpenses = categoryFilter ? expenses.filter((e) => e.category === categoryFilter) : expenses;
+
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Finance" title="Finance & Expenses" description="Operating expenses by category and the full P&L from gross sales to net profit." />
+      <PageHeader
+        eyebrow="Finance"
+        title="Finance & Expenses"
+        description="Operating expenses by category and the full P&L from gross sales to net profit."
+        actions={
+          <Button variant="outline" size="sm" onClick={() => void copyForSheets()} disabled={!pl}>
+            <Copy className="size-3.5" /> Copy for Sheets
+          </Button>
+        }
+      />
       <LogExpenseForm onSaved={load} />
       {loading && !pl ? (
         <Card className="border-border/70">
@@ -87,8 +130,22 @@ export function FinancePage() {
       ) : (
         pl && <ProfitLossCard pl={pl} />
       )}
-      <CategoryDonut data={expenses} loading={loading} />
-      <ExpenseTable data={expenses} loading={loading} />
+      <CashflowCard bills={openBills} />
+      <div className="flex items-center justify-end">
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger className="h-8 w-[180px] text-xs">
+            <SelectValue placeholder="All categories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All categories</SelectItem>
+            {Object.keys(CATEGORY_LABELS).map((c) => (
+              <SelectItem key={c} value={c}>{CATEGORY_LABELS[c]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <CategoryDonut data={shownExpenses} loading={loading} />
+      <ExpenseTable data={shownExpenses} loading={loading} />
     </div>
   );
 }
@@ -177,6 +234,68 @@ function LogExpenseForm({ onSaved }: { onSaved: () => Promise<void> | void }) {
   );
 }
 
+function CashflowCard({ bills }: { bills: OpenBill[] }) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dueDate = (b: OpenBill) => (b.due_date ? new Date(`${b.due_date}T00:00:00`) : null);
+  const overdue = (kind: OpenBill['type']) =>
+    round2(
+      bills
+        .filter((b) => {
+          const due = dueDate(b);
+          return b.type === kind && b.balance > 0.01 && due !== null && due.getTime() < today.getTime();
+        })
+        .reduce((a, b) => a + b.balance, 0),
+    );
+  const windowSum = (kind: OpenBill['type'], days: number) =>
+    round2(
+      bills
+        .filter((b) => {
+          const due = dueDate(b);
+          if (b.type !== kind || b.balance <= 0.01 || due === null) return false;
+          const diff = (due.getTime() - today.getTime()) / 86_400_000;
+          return diff >= 0 && diff <= days;
+        })
+        .reduce((a, b) => a + b.balance, 0),
+    );
+  const rows = [7, 30].map((days) => {
+    const inflow = windowSum('sale', days);
+    const outflow = windowSum('purchase', days);
+    return { label: `Next ${days} days`, inflow, outflow, net: round2(inflow - outflow) };
+  });
+  const overdueIn = overdue('sale');
+  const overdueOut = overdue('purchase');
+
+  return (
+    <Card className="border-border/70">
+      <CardHeader className="flex-row items-center justify-between pb-3">
+        <CardTitle className="text-[15px]">Cashflow outlook</CardTitle>
+        <p className="text-[12px] text-muted-foreground">Unpaid invoices &amp; bills due in each window</p>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-[1.1fr_1fr_1fr_1fr] gap-2 border-b border-border/60 pb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <span>Window</span>
+          <span className="text-right">Expected in</span>
+          <span className="text-right">Expected out</span>
+          <span className="text-right">Net</span>
+        </div>
+        {rows.map((r) => (
+          <div key={r.label} className="grid grid-cols-[1.1fr_1fr_1fr_1fr] gap-2 border-b border-border/40 py-2 text-[13px] last:border-0">
+            <span className="text-muted-foreground">{r.label}</span>
+            <span className="num text-right text-success">{inr(r.inflow)}</span>
+            <span className="num text-right text-destructive">{inr(r.outflow)}</span>
+            <span className={`num text-right font-semibold ${r.net >= 0 ? 'text-success' : 'text-destructive'}`}>{inr(r.net)}</span>
+          </div>
+        ))}
+        <p className="pt-2 text-[11.5px] text-muted-foreground">
+          Overdue: {inr(overdueIn)} to collect · {inr(overdueOut)} to pay — collectible any time, not counted in the windows above.
+          Figures come from open invoice and bill due dates.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function ProfitLossCard({ pl }: { pl: ProfitAndLoss }) {
   const rows = [
     { label: 'Gross Sales', value: pl.grossSales, tone: 'text-foreground' },
@@ -189,8 +308,8 @@ function ProfitLossCard({ pl }: { pl: ProfitAndLoss }) {
   return (
     <Card className="border-border/70">
       <CardHeader className="flex-row items-center justify-between pb-3">
-        <CardTitle className="text-[15px]">Profit & Loss — <span className="num">{inr(pl.grossSales)}</span> sales</CardTitle>
-        <p className="text-[12px] font-semibold text-success">Margin {pl.marginPct.toFixed(2)}%</p>
+        <CardTitle className="text-[15px]">Profit & Loss · all records to date — <span className="num">{inr(pl.grossSales)}</span> sales</CardTitle>
+        <p className="text-[12px] font-semibold text-success">Gross margin {(pl.grossSales > 0 ? (pl.grossProfit / pl.grossSales) * 100 : 0).toFixed(2)}% · Net margin {pl.marginPct.toFixed(2)}%</p>
       </CardHeader>
       <CardContent>
         <TableSimple rows={rows} />

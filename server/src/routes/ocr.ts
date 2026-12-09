@@ -177,6 +177,7 @@ Always reply with JSON only.
 
 Extract:
 - "supplier_name": the seller/supplier name as written on the bill
+- "supplier_gstin": the seller's 15-character GSTIN exactly as printed, or null if not visible
 - "date": the bill date as "YYYY-MM-DD" (use today if missing)
 - "lines": array of line items [{ "product_name": text, "quantity": number, "unit": "pcs"|"kg"|"meters"|"rolls"|"boxes"|"units", "unit_price": number, "gst_rate": number }]
 - "total_amount": final amount as number
@@ -202,6 +203,7 @@ Rules: numbers without commas or currency symbols, decimal point only. unit must
           type: 'OBJECT',
           properties: {
             supplier_name: { type: 'STRING' },
+            supplier_gstin: { type: 'STRING' },
             date: { type: 'STRING' },
             lines: {
               type: 'ARRAY',
@@ -252,6 +254,9 @@ Rules: numbers without commas or currency symbols, decimal point only. unit must
     }
     res.json({
       supplier_name: typeof parsed.supplier_name === 'string' ? parsed.supplier_name : null,
+      supplier_gstin: typeof parsed.supplier_gstin === 'string' && parsed.supplier_gstin.trim()
+        ? parsed.supplier_gstin.trim().toUpperCase()
+        : null,
       date: typeof parsed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date) ? parsed.date : localISODate(),
       lines,
       total_amount: Number(parsed.total_amount ?? 0) || 0,

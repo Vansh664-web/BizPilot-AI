@@ -100,9 +100,15 @@ interface Profile {
   lastOrderDate: string | null;
   churnRisk: 'low' | 'medium' | 'high';
   daysSinceLastOrder: number | null;
+  averageDaysLate: number | null;
+  paymentsAnalyzed: number;
+  onTimePayments: number;
+  overdueDocuments: number;
+  oldestOverdueDays: number;
 }
 
-export function ClientsPage() {
+export function ClientsPage({ contactType = 'customer' }: { contactType?: 'customer' | 'supplier' }) {
+  const isSupplier = contactType === 'supplier';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [clients, setClients] = useState<Client[]>([]);
@@ -119,14 +125,14 @@ export function ClientsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch<{ data: Client[] }>('/contacts?type=customer');
+      const res = await apiFetch<{ data: Client[] }>(`/contacts?type=${contactType}`);
       setClients(res.data ?? []);
     } catch (err) {
-      toast.error('Could not load clients', { description: err instanceof Error ? err.message : '' });
+      toast.error(isSupplier ? 'Could not load suppliers' : 'Could not load clients', { description: err instanceof Error ? err.message : '' });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [contactType, isSupplier]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -187,6 +193,7 @@ export function ClientsPage() {
         client={selected}
         profile={profile}
         loading={profileLoading}
+        isSupplier={isSupplier}
         onBack={() => { setSelected(null); setProfile(null); }}
         onSettle={() => setSettle(selected)}
         onReminder={() => navigate(`/app/automations?flow=reminders&client=${encodeURIComponent(selected.name)}`)}
@@ -198,31 +205,39 @@ export function ClientsPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-success">Relationship intelligence</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">Clients & CRM</h1>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">Every client, their lifetime value and who needs a follow-up.</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-success">
+            {isSupplier ? 'Payables intelligence' : 'Relationship intelligence'}
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">
+            {isSupplier ? 'Suppliers & Payables' : 'Clients & CRM'}
+          </h1>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
+            {isSupplier
+              ? 'Every supplier, purchase value and what your business owes.'
+              : 'Every client, their lifetime value and who needs a follow-up.'}
+          </p>
         </div>
         <Button size="sm" className="rounded-full" onClick={() => setAddOpen(true)}>
-          <Plus className="size-4" /> Add client
+          <Plus className="size-4" /> {isSupplier ? 'Add supplier' : 'Add client'}
         </Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Active clients" value={String(stats.total)} icon={Building2} />
-        <StatCard label="Total receivables" value={inr(stats.receivables)} icon={Wallet} tone="warning" />
-        <StatCard label="Lifetime value" value={inrCompact(stats.lifetime)} icon={CheckCircle2} tone="success" />
-        <StatCard label="Churn risk" value={String(stats.atRisk)} icon={ShieldAlert} tone="danger" />
+        <StatCard label={isSupplier ? 'Active suppliers' : 'Active clients'} value={String(stats.total)} icon={Building2} />
+        <StatCard label={isSupplier ? 'Total payables' : 'Total receivables'} value={inr(stats.receivables)} icon={Wallet} tone="warning" />
+        <StatCard label={isSupplier ? 'Lifetime purchases' : 'Lifetime value'} value={inrCompact(stats.lifetime)} icon={CheckCircle2} tone="success" />
+        <StatCard label={isSupplier ? 'Overdue payables' : 'Churn risk'} value={String(stats.atRisk)} icon={ShieldAlert} tone="danger" />
       </div>
 
       <Card className="exec-card overflow-hidden">
         <CardHeader className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-[14px]">Client directory</CardTitle>
+              <CardTitle className="text-[14px]">{isSupplier ? 'Supplier directory' : 'Client directory'}</CardTitle>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 {loading
                   ? 'Loading…'
-                  : `${filtered.length} of ${clients.length} clients · ${
+                  : `${filtered.length} of ${clients.length} ${isSupplier ? 'suppliers' : 'clients'} · ${
                       {
                         'name-asc': 'A → Z',
                         'name-desc': 'Z → A',
@@ -281,7 +296,7 @@ export function ClientsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Client</TableHead>
+                    <TableHead>{isSupplier ? 'Supplier' : 'Client'}</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Contact</TableHead>
                     <TableHead className="text-right">Lifetime value</TableHead>
@@ -313,7 +328,9 @@ export function ClientsPage() {
                             : c.oldest_days > 0 ? 'bg-warning/10 text-warning'
                               : 'bg-success/10 text-success',
                         )}>
-                          {c.oldest_days > 30 ? 'Churn risk' : c.oldest_days > 0 ? 'Follow up' : 'Healthy'}
+                          {isSupplier
+                            ? c.oldest_days > 30 ? 'Overdue 30d+' : c.oldest_days > 0 ? 'Due soon' : 'Clear'
+                            : c.oldest_days > 30 ? 'Churn risk' : c.oldest_days > 0 ? 'Follow up' : 'Healthy'}
                         </span>
                       </TableCell>
                       <TableCell><ChevronRight className="size-4 text-muted-foreground" /></TableCell>
@@ -321,9 +338,9 @@ export function ClientsPage() {
                   ))}
                   {!filtered.length && (
                     <TableRow><TableCell colSpan={7} className="py-12 text-center">
-                      <p className="text-sm font-medium text-muted-foreground">No clients found</p>
-                      <p className="mt-1 text-[12px] text-muted-foreground">Add a client or adjust your search.</p>
-                      <Button size="sm" className="mt-3" onClick={() => setAddOpen(true)}><Plus className="size-3.5" /> Add client</Button>
+                      <p className="text-sm font-medium text-muted-foreground">No {isSupplier ? 'suppliers' : 'clients'} found</p>
+                      <p className="mt-1 text-[12px] text-muted-foreground">Add a {isSupplier ? 'supplier' : 'client'} or adjust your search.</p>
+                      <Button size="sm" className="mt-3" onClick={() => setAddOpen(true)}><Plus className="size-3.5" /> Add {isSupplier ? 'supplier' : 'client'}</Button>
                     </TableCell></TableRow>
                   )}
                 </TableBody>
@@ -333,8 +350,8 @@ export function ClientsPage() {
         </CardContent>
       </Card>
 
-      <AddClientDialog open={addOpen} onOpenChange={setAddOpen} onAdded={() => void load()} />
-      <SettleModal client={settle} onClose={() => setSettle(null)} onSettled={() => { void load(); if (selected) void openProfile(selected); }} />
+      <AddClientDialog open={addOpen} onOpenChange={setAddOpen} contactType={contactType} onAdded={() => void load()} />
+      <SettleModal client={settle} kind={isSupplier ? 'payment' : 'receipt'} onClose={() => setSettle(null)} onSettled={() => { void load(); if (selected) void openProfile(selected); }} />
     </div>
   );
 }
@@ -387,11 +404,12 @@ function StatCard({ label, value, icon: Icon, tone = 'default' }: { label: strin
 }
 
 function ClientProfile({
-  client, profile, loading, onBack, onSettle, onReminder,
+  client, profile, loading, isSupplier, onBack, onSettle, onReminder,
 }: {
   client: Client;
   profile: Profile | null;
   loading: boolean;
+  isSupplier: boolean;
   onBack: () => void;
   onSettle: () => void;
   onReminder: () => void;
@@ -402,7 +420,7 @@ function ClientProfile({
   return (
     <div className="space-y-5">
       <Button variant="ghost" size="sm" className="rounded-full" onClick={onBack}>
-        <ArrowLeft className="size-4" /> Back to clients
+        <ArrowLeft className="size-4" /> Back to {isSupplier ? 'suppliers' : 'clients'}
       </Button>
 
       <Card className="exec-card overflow-hidden">
@@ -411,14 +429,14 @@ function ClientProfile({
             <span className="grid size-14 place-items-center rounded-2xl bg-primary/15 text-sm font-bold text-primary-2">{client.name.slice(0, 2).toUpperCase()}</span>
             <div>
               <h1 className="text-xl font-semibold">{client.name}</h1>
-              <p className="text-[12px] text-muted-foreground">{client.company_name || client.category || 'Client'} · {client.gstin || 'No GSTIN'}</p>
+              <p className="text-[12px] text-muted-foreground">{client.company_name || client.category || (isSupplier ? 'Supplier' : 'Client')} · {client.gstin || 'No GSTIN'}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {client.whatsapp && <Button variant="outline" size="sm" className="rounded-full" asChild><a href={`https://wa.me/${client.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"><MessageCircle className="size-3.5" /> WhatsApp</a></Button>}
             {client.email && <Button variant="outline" size="sm" className="rounded-full" asChild><a href={`mailto:${client.email}`}><Mail className="size-3.5" /> Email</a></Button>}
-            <Button variant="outline" size="sm" className="rounded-full" onClick={onReminder}><Sparkles className="size-3.5" /> AI reminder</Button>
-            <Button size="sm" className="rounded-full" onClick={onSettle}><Wallet className="size-3.5" /> Settle payment</Button>
+            {!isSupplier && <Button variant="outline" size="sm" className="rounded-full" onClick={onReminder}><Sparkles className="size-3.5" /> AI reminder</Button>}
+            <Button size="sm" className="rounded-full" onClick={onSettle}><Wallet className="size-3.5" /> {isSupplier ? 'Record payment' : 'Settle payment'}</Button>
           </div>
         </div>
       </Card>
@@ -428,10 +446,10 @@ function ClientProfile({
       ) : profile ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Lifetime value" value={inr(profile.lifetimeValue)} icon={CheckCircle2} tone="success" />
-            <StatCard label="Avg order value" value={inr(profile.averageOrderValue)} icon={Wallet} />
-            <StatCard label="Outstanding" value={inr(client.outstanding)} icon={Wallet} tone="warning" />
-            <StatCard label="Last order" value={profile.lastOrderDate ? formatDate(profile.lastOrderDate) : '—'} icon={Clock3} tone={profile.churnRisk === 'high' ? 'danger' : 'default'} />
+            <StatCard label={isSupplier ? 'Lifetime purchases' : 'Lifetime value'} value={inr(profile.lifetimeValue)} icon={CheckCircle2} tone="success" />
+            <StatCard label={isSupplier ? 'Avg bill value' : 'Avg order value'} value={inr(profile.averageOrderValue)} icon={Wallet} />
+            <StatCard label={isSupplier ? 'Payable' : 'Outstanding'} value={inr(client.outstanding)} icon={Wallet} tone="warning" />
+            <StatCard label={isSupplier ? 'Last purchase' : 'Last order'} value={profile.lastOrderDate ? formatDate(profile.lastOrderDate) : '—'} icon={Clock3} tone={profile.churnRisk === 'high' ? 'danger' : 'default'} />
           </div>
 
           <Card className="exec-card">
@@ -439,7 +457,7 @@ function ClientProfile({
               <CardTitle className="text-[14px]">Contact & billing details</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-              <DetailItem label="Client name" value={contact.name} icon={Building2} />
+              <DetailItem label={isSupplier ? 'Supplier name' : 'Client name'} value={contact.name} icon={Building2} />
               <DetailItem label="Company / shop" value={contact.company_name || '—'} icon={Building2} />
               <DetailItem label="Category" value={contact.category ?? 'Retailer'} icon={Building2} />
               <DetailItem
@@ -475,7 +493,7 @@ function ClientProfile({
             </CardContent>
           </Card>
 
-          <Card className={cn('exec-card border-l-4', profile.churnRisk === 'high' ? 'border-l-destructive' : profile.churnRisk === 'medium' ? 'border-l-warning' : 'border-l-success')}>
+          <Card className={cn('exec-card border-l-4', profile.churnRisk === 'high' ? 'border-l-destructive' : profile.churnRisk === 'medium' ? 'border-l-warning' : 'border-l-success')} hidden={isSupplier}>
             <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-[14px]"><Sparkles className="size-4 text-success" /> AI Client Health & Churn Risk</CardTitle></CardHeader>
             <CardContent>
               <p className="text-[12.5px] leading-relaxed text-muted-foreground">
@@ -494,6 +512,34 @@ function ClientProfile({
                       : 'Recommendation: Continue current engagement schedule – client is healthy.'}
                 </p>
               )}
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5 text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-muted-foreground">Payment risk</span>
+                {profile.averageDaysLate != null ? (
+                  <Badge
+                    variant={
+                      profile.averageDaysLate <= 0 ? 'success' : profile.averageDaysLate <= 7 ? 'warning' : 'danger'
+                    }
+                  >
+                    {profile.averageDaysLate <= 0
+                      ? profile.averageDaysLate === 0
+                        ? 'Always pays on time'
+                        : `Pays ${Math.abs(profile.averageDaysLate)}d early on average`
+                      : `Pays ${profile.averageDaysLate} days late on average`}
+                  </Badge>
+                ) : profile.overdueDocuments > 0 ? (
+                  <Badge variant={profile.oldestOverdueDays > 30 ? 'danger' : 'warning'}>
+                    {profile.overdueDocuments} overdue invoice{profile.overdueDocuments === 1 ? '' : 's'} · oldest{' '}
+                    {profile.oldestOverdueDays}d
+                  </Badge>
+                ) : (
+                  <Badge variant="outline">No late payments on record</Badge>
+                )}
+                {profile.paymentsAnalyzed > 0 && (
+                  <span className="text-muted-foreground">
+                    {profile.onTimePayments}/{profile.paymentsAnalyzed} settled on time
+                  </span>
+                )}
+              </div>
             </CardContent>
           </Card>
 
@@ -606,7 +652,7 @@ function ClientProfile({
             <div className="space-y-4">
               <Card className="exec-card">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-[14px]">Products this client buys</CardTitle>
+                  <CardTitle className="text-[14px]">Products {isSupplier ? 'from this supplier' : 'this client buys'}</CardTitle>
                   <p className="text-[11px] text-muted-foreground">
                     {profile.allProducts?.length ?? 0} unique SKUs across {profile.history.length} bills
                   </p>
@@ -655,7 +701,8 @@ function qtyNumber(v: number): string {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(v ?? 0));
 }
 
-function AddClientDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (v: boolean) => void; onAdded: () => void }) {
+function AddClientDialog({ open, onOpenChange, contactType, onAdded }: { open: boolean; onOpenChange: (v: boolean) => void; contactType: 'customer' | 'supplier'; onAdded: () => void }) {
+  const isSupplier = contactType === 'supplier';
   const [form, setForm] = useState({
     name: '', company_name: '', category: 'Retailer', phone: '', whatsapp: '', email: '',
     gstin: '', state: '', address: '', payment_terms: 'Net 30', credit_limit: '0',
@@ -675,18 +722,18 @@ function AddClientDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
       await apiFetch('/contacts', {
         method: 'POST',
         body: JSON.stringify({
-          type: 'customer', name: form.name, company_name: form.company_name || null,
+          type: contactType, name: form.name, company_name: form.company_name || null,
           category: form.category, phone: form.phone || null, whatsapp: form.whatsapp || null,
           email: form.email ? normalizeEmail(form.email) : null, gstin: form.gstin || null, state: form.state || null,
           address: form.address || null, payment_terms: form.payment_terms,
           credit_limit: round2(form.credit_limit),
         }),
       });
-      toast.success('Client added');
+      toast.success(isSupplier ? 'Supplier added' : 'Client added');
       onOpenChange(false);
       onAdded();
     } catch (err) {
-      toast.error('Could not add client', { description: err instanceof Error ? err.message : '' });
+      toast.error(isSupplier ? 'Could not add supplier' : 'Could not add client', { description: err instanceof Error ? err.message : '' });
     } finally {
       setSaving(false);
     }
@@ -696,12 +743,16 @@ function AddClientDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Add a client</DialogTitle>
-          <DialogDescription>Rich profiles power AI client health and churn analysis.</DialogDescription>
+          <DialogTitle>{isSupplier ? 'Add a supplier' : 'Add a client'}</DialogTitle>
+          <DialogDescription>
+            {isSupplier
+              ? 'Supplier profiles drive payables, purchase history and payment records.'
+              : 'Rich profiles power AI client health and churn analysis.'}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-          <Field label="Client name *"><Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required /></Field>
-          <Field label="Company / shop name"><Input value={form.company_name} onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))} /></Field>
+          <Field label={isSupplier ? 'Supplier name *' : 'Client name *'}><Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required /></Field>
+          <Field label={isSupplier ? 'Company / firm name' : 'Company / shop name'}><Input value={form.company_name} onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))} /></Field>
           <Field label="Category">
             <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -723,7 +774,7 @@ function AddClientDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
           <div className="sm:col-span-2"><Field label="Billing address"><Input value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} /></Field></div>
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add client'}</Button>
+            <Button type="submit" disabled={saving}>{saving ? 'Saving…' : isSupplier ? 'Add supplier' : 'Add client'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -740,7 +791,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function SettleModal({ client, onClose, onSettled }: { client: Client | null; onClose: () => void; onSettled: () => void }) {
+function SettleModal({ client, kind, onClose, onSettled }: { client: Client | null; kind: 'receipt' | 'payment'; onClose: () => void; onSettled: () => void }) {
   const [amount, setAmount] = useState('0');
   const [mode, setMode] = useState('cash');
   const [saving, setSaving] = useState(false);
@@ -777,7 +828,7 @@ function SettleModal({ client, onClose, onSettled }: { client: Client | null; on
                 await apiFetch('/payments', {
                   method: 'POST',
                   body: JSON.stringify({
-                    contact_id: client.id, kind: 'receipt', amount: value, mode,
+                    contact_id: client.id, kind, amount: value, mode,
                     paid_on: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
                   }),
                 });

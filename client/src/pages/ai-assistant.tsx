@@ -223,6 +223,24 @@ function ChatTab() {
                   </button>
                 ))}
               </div>
+              <div className="mt-5 rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm">
+                <div className="flex items-center gap-2">
+                  <span className="grid size-6 place-items-center rounded-lg gradient-ai text-white">
+                    <Sparkles className="size-3.5" />
+                  </span>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Sample answer</p>
+                </div>
+                <p className="mt-2.5 text-[13px] font-medium leading-snug">Which products should I reorder this week?</p>
+                <p className="mt-1.5 text-[12.5px] leading-relaxed text-foreground/90">
+                  Reorder 120 units of Premium Basmati Rice 5kg, 150 units of Toor Dal 1kg and 55 units of Groundnut Oil 5L. These products are below their reorder levels and have sold consistently in the last 30 days.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10.5px] text-muted-foreground">
+                  <span>Source data used: inventory + sales snapshot</span>
+                  <span>Last updated: Just now</span>
+                  <span>Confidence: Based on 72 transactions and 12 products</span>
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">Create account to save this.</p>
+              </div>
             </div>
           )}
           {messages.map((m) => (

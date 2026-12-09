@@ -244,6 +244,8 @@ reportsRouter.get('/', requireAuth, requireBusiness, validateQuery(reportQuerySc
           { label: 'COGS', value: cogs, kind: 'money' },
           { label: 'Gross Profit', value: gross, kind: 'money' },
           { label: 'Net Profit', value: net, kind: 'money' },
+          { label: 'Gross Margin', value: sales > 0 ? r2((gross / sales) * 100) : 0, kind: 'percent' },
+          { label: 'Net Margin', value: sales > 0 ? r2((net / sales) * 100) : 0, kind: 'percent' },
         ],
         summary: { revenue: sales, cogs, grossProfit: gross, operatingExpenses: opEx, netProfit: net, selectedCategory },
         trend,

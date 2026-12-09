@@ -444,6 +444,15 @@ export function ReportsPage() {
               </span>
             </div>
           </div>
+
+          <p className="text-[11.5px] text-muted-foreground">
+            Period: {formatDate(range.start)} – {formatDate(range.end)}
+            {range.start === fiscalYearStart() && range.end === today()
+              ? ' · Financial year to date'
+              : range.start === '2000-01-01'
+                ? ' · All time'
+                : ' · Custom range'}
+          </p>
         </CardContent>
       </Card>
 
@@ -990,7 +999,7 @@ function buildReportInsights(report: ReportPayload): Array<{ title: string; body
       },
       {
         title: 'Margins',
-        body: `Gross margin is ${pct(grossMargin)} and net margin is ${pct(netMargin)}. ${net >= 0 ? 'Positive net profit means the business covered its direct and operating costs.' : 'Negative net profit means expenses/COGS exceeded revenue; review pricing, purchasing, or cost control.'}`,
+        body: `Gross margin is ${pct(grossMargin, 2)} and net margin is ${pct(netMargin, 2)}. ${net >= 0 ? 'Positive net profit means the business covered its direct and operating costs.' : 'Negative net profit means expenses/COGS exceeded revenue; review pricing, purchasing, or cost control.'}`,
       },
       {
         title: 'Operating Expenses',
@@ -1099,7 +1108,7 @@ function KpiTile({
   comparison?: ReportPayload['comparison'];
 }) {
   const value =
-    kpi.kind === 'money' ? inr(kpi.value) : kpi.kind === 'percent' ? pct(kpi.value) : qty(kpi.value);
+    kpi.kind === 'money' ? inr(kpi.value) : kpi.kind === 'percent' ? pct(kpi.value, 2) : qty(kpi.value);
   const delta = previous ? kpi.value - previous.value : null;
   const deltaPct = previous && Math.abs(previous.value) > 0 ? (delta! / Math.abs(previous.value)) * 100 : null;
   const positiveIsGood = !/cogs|expense|outstanding|overdue|payable|dead|low stock/i.test(kpi.label);

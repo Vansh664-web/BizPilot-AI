@@ -9,7 +9,6 @@ import {
   Receipt,
   Settings,
   Sparkles,
-  Truck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -27,13 +26,13 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Primary sidebar navigation - matches requested BizPilot IA. */
+/** Primary sidebar navigation - ordered by user workflow. */
 export const SIDEBAR_NAV: NavItem[] = [
   { label: 'Dashboard', href: '/app/dashboard', icon: LayoutDashboard, description: 'Executive overview and KPIs.' },
   { label: 'Inventory', href: '/app/inventory', icon: Package, description: 'Stock, valuations and reorder alerts.' },
   { label: 'Customers', href: '/app/clients', icon: Users, description: 'Customer health, ledgers and follow-ups.' },
-  { label: 'Suppliers', href: '/app/suppliers', icon: Truck, description: 'Supplier records and payables.' },
   { label: 'Invoices', href: '/app/transactions', icon: Receipt, description: 'GST invoices and billing.' },
+  { label: 'Finance', href: '/app/finance', icon: Boxes, description: 'Expenses and profitability.' },
   { label: 'Reports', href: '/app/reports', icon: BarChart3, description: 'Board-ready statements and exports.' },
   { label: 'AI Insights', href: '/app/ai-assistant', icon: Sparkles, description: 'Grounded AI chat and what-if simulator.' },
   { label: 'Settings', href: '/app/settings', icon: Settings, description: 'Business profile, team and preferences.' },
@@ -45,7 +44,6 @@ export const SECONDARY_NAV: NavItem[] = [
   { label: 'Automations', href: '/app/automations', icon: Bot, description: 'Reminders, restock drafts and digests.' },
   { label: 'Smart OCR', href: '/app/ocr', icon: FileText, description: 'Scan a supplier bill into a purchase.' },
   { label: 'Documents', href: '/app/documents', icon: FileText, description: 'Upload documents and make them searchable.' },
-  { label: 'Finance', href: '/app/finance', icon: Boxes, description: 'Expenses and profitability.' },
 ];
 
 /** Backward-compatible exports used by existing components. */

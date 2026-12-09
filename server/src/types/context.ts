@@ -16,6 +16,13 @@ export interface RequestContext extends AuthInfo {
 export const WRITE_ROLES: MemberRole[] = ['owner', 'admin', 'accountant'];
 
 /** Sales staff may create invoices but not touch masters or purchases. */
-export const SALES_ROLES: MemberRole[] = ['owner', 'admin', 'accountant', 'staff'];
+export const SALES_ROLES: MemberRole[] = ['owner', 'admin', 'accountant', 'staff', 'sales_staff'];
 
-export const ALL_ROLES: MemberRole[] = ['owner', 'admin', 'accountant', 'staff'];
+/** Inventory staff may manage products and stock movements. */
+export const INVENTORY_ROLES: MemberRole[] = ['owner', 'admin', 'accountant', 'staff', 'inventory_staff'];
+
+/** Viewer role can only read reports and dashboards. */
+export const VIEWER_ROLES: MemberRole[] = ['owner', 'viewer'];
+
+/** All roles including viewer for full access. */
+export const ALL_ROLES: MemberRole[] = ['owner', 'admin', 'accountant', 'staff', 'sales_staff', 'inventory_staff', 'viewer'];

@@ -488,10 +488,11 @@ export function InventoryPage() {
                             Edit
                           </Button>
                           <Button variant="outline" size="sm" onClick={() => { setAdjustProduct(p); setAdjustOpen(true); }}>
-                            Adjust
+                            Adjust stock
                           </Button>
                           <Button variant="ghost" size="sm" onClick={() => void openMovements(p)}>
                             <History className="size-3.5" />
+                            View movement
                           </Button>
                         </div>
                       </TableCell>

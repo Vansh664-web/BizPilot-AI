@@ -10,9 +10,10 @@ import { validateBody } from '../middleware/validate';
 
 export const documentsRouter = Router();
 
+const ALLOWED_MIME_TYPES = ['text/plain', 'text/csv', 'application/json', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'] as const;
 const uploadSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  mimeType: z.string().trim().max(100).default('text/plain'),
+  mimeType: z.enum(ALLOWED_MIME_TYPES).default('text/plain'),
   contentBase64: z.string().min(1).max(15_000_000),
 });
 

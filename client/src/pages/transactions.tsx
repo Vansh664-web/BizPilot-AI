@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CheckCircle2, Eye, Package, Plus, Trash2, TrendingUp } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -118,7 +119,10 @@ const TABS = [
 
 export function TransactionsPage() {
   const { activeBusinessId } = useAuth();
-  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('all');
+  const { pathname } = useLocation();
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>(() =>
+    pathname.endsWith('/purchases') ? 'purchase' : pathname.endsWith('/sales') ? 'sale' : 'all',
+  );
   const [data, setData] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<TransactionDetail | null>(null);
@@ -763,7 +767,9 @@ function TransactionDetailModal({ data, onClose, open }: { data: TransactionDeta
                 <Row label="Subtotal" value={inr(data.subtotal ?? 0)} />
                 <Row label="Discount" value={inr(data.discount_total ?? 0)} />
                 {data.transport_cost ? <Row label="Transport" value={inr(data.transport_cost)} /> : null}
-                <Row label="GST (output)" value={inr(data.tax_total ?? 0)} />
+                <Row label="CGST" value={inr(round2((Number(data.tax_total ?? 0)) / 2))} />
+                <Row label="SGST" value={inr(round2((Number(data.tax_total ?? 0)) / 2))} />
+                <Row label="IGST" value={inr(0)} />
                 <Row label="Total" value={inr(data.total)} />
                 <Row label="Paid" value={inr(data.amount_paid)} />
                 <Row label="Balance" value={inr(data.balance)} />

@@ -5,6 +5,7 @@ import { requireAuth, requireBusiness, requireRole, getContext } from '../middle
 import { AppError } from '../middleware/error';
 import { validateBody, validateQuery } from '../middleware/validate';
 import { fetchAllRows } from '../lib/paginate';
+import { localISODate } from '../lib/date';
 import { round2 } from '../lib/money';
 import { clientChunk, indexAsync } from '../services/ragService';
 
@@ -181,19 +182,18 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
           'CLIENT_ITEMS_FAILED',
         )
       : [];
+    const parentField = isSupplier ? 'purchase_id' : 'invoice_id';
     const payments = await fetchAllRows<Record<string, unknown>>(
       (from, to) =>
         admin
           .from('payments')
-          .select('id, amount, paid_on, mode, kind, reference')
+          .select(`id, amount, paid_on, mode, kind, reference, doc_id:${parentField}`)
           .eq('business_id', ctx.businessId)
           .eq('contact_id', id)
           .order('paid_on', { ascending: false })
           .range(from, to),
       'CLIENT_LEDGER_FAILED',
     );
-
-    const parentField = isSupplier ? 'purchase_id' : 'invoice_id';
     const itemsByDoc = new Map<string, Array<Record<string, unknown>>>();
     for (const item of items) {
       const docId = String(item[parentField] ?? '');
@@ -247,6 +247,44 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
       ? Math.floor((Date.now() - new Date(`${lastOrder}T00:00:00`).getTime()) / 86_400_000)
       : 999;
 
+    // Payment punctuality: for settled documents, compare the last payment date
+    // against the due date. Positive = paid late, 0 = on time or early.
+    const lastPaidByDoc = new Map<string, string>();
+    for (const p of payments) {
+      const docId = String(p.doc_id ?? '');
+      const paidOn = p.paid_on ? String(p.paid_on) : '';
+      if (!docId || !paidOn) continue;
+      const current = lastPaidByDoc.get(docId);
+      if (!current || paidOn > current) lastPaidByDoc.set(docId, paidOn);
+    }
+    let lateDaysSum = 0;
+    let paymentsAnalyzed = 0;
+    let onTimePayments = 0;
+    for (const d of docs) {
+      if (Number(d.balance ?? 0) > 0.01) continue;
+      const due = d.due_date ? String(d.due_date) : '';
+      const paidOn = lastPaidByDoc.get(String(d.id));
+      if (!due || !paidOn) continue;
+      const daysLate = Math.floor(
+        (new Date(`${paidOn}T00:00:00`).getTime() - new Date(`${due}T00:00:00`).getTime()) / 86_400_000,
+      );
+      lateDaysSum += Math.max(0, daysLate);
+      paymentsAnalyzed += 1;
+      if (daysLate <= 0) onTimePayments += 1;
+    }
+    const todayISO = localISODate();
+    const overdueDocs = docs.filter(
+      (d) => Number(d.balance ?? 0) > 0.01 && d.due_date && String(d.due_date) < todayISO,
+    );
+    const overdueDocuments = overdueDocs.length;
+    const oldestOverdueDays = overdueDocs.reduce((max, d) => {
+      const days = Math.floor(
+        (new Date(`${todayISO}T00:00:00`).getTime() - new Date(`${String(d.due_date)}T00:00:00`).getTime()) /
+          86_400_000,
+      );
+      return Math.max(max, days);
+    }, 0);
+
     res.json({
       contact,
       history: enrichedDocs,
@@ -258,6 +296,11 @@ contactsRouter.get('/:id', requireAuth, requireBusiness, async (req, res, next) 
       lastOrderDate: lastOrder,
       churnRisk: daysSince >= 30 ? 'high' : daysSince >= 15 ? 'medium' : 'low',
       daysSinceLastOrder: daysSince === 999 ? null : daysSince,
+      averageDaysLate: paymentsAnalyzed ? Math.round((lateDaysSum / paymentsAnalyzed) * 10) / 10 : null,
+      paymentsAnalyzed,
+      onTimePayments,
+      overdueDocuments,
+      oldestOverdueDays,
     });
   } catch (err) {
     next(err);

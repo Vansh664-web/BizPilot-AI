@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Camera, ScanText, X } from 'lucide-react';
+import { ArrowRight, Camera, CheckCircle2, ScanText, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +23,7 @@ interface OcrLine {
 
 interface Extracted {
   supplier_name: string | null;
+  supplier_gstin?: string | null;
   date: string;
   lines: OcrLine[];
   total_amount: number;
@@ -44,6 +45,12 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 function localISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 15-character Indian GSTIN: 2 state digits, PAN, entity code, 'Z', checksum. */
+function isPlausibleGstin(value: string): boolean {
+  const gstin = value.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstin);
 }
 
 export function OcrPage() {
@@ -119,6 +126,7 @@ export function OcrPage() {
       const names = new Map(products.map((p) => [p.name.trim().toLowerCase(), p.id]));
       setResult({
         supplier_name: res.supplier_name,
+        supplier_gstin: res.supplier_gstin ?? null,
         date: res.date || localISO(),
         lines: (res.lines ?? []).map((l) => ({
           ...l,
@@ -184,6 +192,38 @@ export function OcrPage() {
         description="Scan a supplier bill, verify the extracted lines, then post it as a purchase."
       />
 
+      <Card className="border-border/70 bg-muted/20">
+        <CardContent className="grid gap-5 p-4 sm:grid-cols-2 sm:p-5">
+          <div>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-primary-2">Safe by default</p>
+            <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
+                <span>Bill images are used only to read this bill and are never saved to a shared library.</span>
+              </li>
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
+                <span>Review supplier, date and every line before posting.</span>
+              </li>
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
+                <span>Nothing is added to your books or stock until you approve it.</span>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-primary-2">Fields read from each bill</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {['Supplier name', 'GSTIN', 'Invoice date', 'Line items', 'GST rate per line', 'Total amount'].map((field) => (
+                <span key={field} className="rounded-full border border-border bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                  {field}
+                </span>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {!result && (
         <Card className="border-dashed border-border/70">
           <CardContent className="grid gap-6 p-5 sm:p-8">
@@ -246,6 +286,11 @@ export function OcrPage() {
               <CardTitle className="text-[15px]">Extracted data — verify before saving</CardTitle>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
                 <span className="truncate">Supplier: {result.supplier_name || '—'}</span>
+                {result.supplier_gstin && (
+                  <Badge variant={isPlausibleGstin(result.supplier_gstin) ? 'outline' : 'warning'}>
+                    GSTIN {result.supplier_gstin}
+                  </Badge>
+                )}
                 <Badge variant={matchedCount === result.lines.length ? 'success' : 'warning'}>
                   {matchedCount}/{result.lines.length} products matched
                 </Badge>
@@ -257,6 +302,11 @@ export function OcrPage() {
             </Button>
           </CardHeader>
           <CardContent>
+            {result.supplier_gstin && !isPlausibleGstin(result.supplier_gstin) && (
+              <p className="mb-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+                This GSTIN looks invalid — check it against the bill before saving the purchase.
+              </p>
+            )}
             <p className="mb-3 text-[12.5px] text-warning">
               Verify quantities, prices and product matches — nothing is posted until you save.
             </p>

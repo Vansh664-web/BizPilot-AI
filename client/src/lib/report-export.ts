@@ -97,7 +97,7 @@ export function reportFileName(report: ReportPayload, extension: string): string
 const INDIAN_MONEY = '[>=10000000]##\\,##\\,##\\,##0.00;[>=100000]##\\,##\\,##0.00;##,##0.00';
 const INDIAN_INTEGER = '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0';
 const INDIAN_NUMBER = '[>=10000000]##\\,##\\,##\\,##0.##;[>=100000]##\\,##\\,##0.##;##,##0.##';
-const PERCENT_FORMAT = '0.0"%"';
+const PERCENT_FORMAT = '0.00"%"';
 const DATE_FORMAT = 'dd-mmm-yyyy';
 
 function numberFormat(value: unknown): string {
@@ -666,7 +666,7 @@ function formatKpiPdf(kpi: ReportKpi): string {
   if (kpi.kind === 'money') {
     return `Rs ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(kpi.value ?? 0)}`;
   }
-  if (kpi.kind === 'percent') return `${Number(kpi.value ?? 0).toFixed(1)}%`;
+  if (kpi.kind === 'percent') return `${Number(kpi.value ?? 0).toFixed(2)}%`;
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(kpi.value ?? 0);
 }
 

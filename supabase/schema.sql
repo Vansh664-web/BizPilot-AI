@@ -413,6 +413,65 @@ create table if not exists public.document_sequences (
 );
 
 -- Additional uniqueness that allows blank supplier bill numbers.
+
+create table if not exists public.accounts (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  name text not null check (name in ('cash', 'bank', 'UPI', 'cheque')),
+  currency text not null default 'INR',
+  balance numeric(14, 2) not null default 0 check (balance >= 0),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.documents (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  contact_id uuid references public.contacts (id) on delete set null,
+  type text not null check (type in ('invoice', 'bill', 'receipt', 'expense', 'other')),
+  source text not null check (source in ('upload', 'ocr', 'manual')),
+  file_url text not null,
+  mime_type text,
+  gstin text,
+  ocr_result jsonb not null default '{}'::jsonb,
+  status public.document_status not null default 'draft',
+  related_invoice_id uuid references public.invoices (id) on delete set null,
+  related_purchase_id uuid references public.purchases (id) on delete set null,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.ai_actions (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  kind public.ai_action_kind not null,
+  title text not null,
+  description text,
+  payload jsonb not null default '{}'::jsonb,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'expired')),
+  suggested_by uuid references auth.users (id) on delete set null,
+  approved_at timestamptz,
+  executed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+grant select, insert, update, delete on public.accounts to service_role;
+grant select on public.accounts to authenticated;
+grant select, insert, update, delete on public.documents to service_role;
+grant select on public.documents to authenticated;
+grant select, insert, update, delete on public.ai_actions to service_role;
+grant select on public.ai_actions to authenticated;
+
+drop policy if exists accounts_select on public.accounts;
+create policy accounts_select on public.accounts for select to authenticated using (public.is_business_member(business_id));
+
+drop policy if exists documents_select on public.documents;
+create policy documents_select on public.documents for select to authenticated using (public.is_business_member(business_id));
+
+drop policy if exists ai_actions_select on public.ai_actions;
+create policy ai_actions_select on public.ai_actions for select to authenticated using (public.is_business_member(business_id));
 do $$ begin
   create unique index if not exists products_business_sku_key
     on public.products (business_id, sku) where sku is not null and sku <> '';

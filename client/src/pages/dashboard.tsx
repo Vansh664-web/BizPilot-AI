@@ -64,6 +64,7 @@ interface DashboardData {
   recentActivity?: Array<{ id: string; reference: string; party: string; date: string; amount: number; type: 'sale' | 'purchase'; status: string }>;
   topClients?: Array<{ id: string; name: string; revenue: number; outstanding: number; reliability: string }>;
   categories?: Array<{ name: string; revenue: number; profit: number }>;
+  cashFlow?: { paidAmount?: number; pendingAmount?: number; overdueAmount?: number; paidPct?: number; pendingPct?: number; overduePct?: number };
 }
 
 const RANGES = [
@@ -121,9 +122,11 @@ export function DashboardPage() {
     const pending = kpis?.pendingReceivables ?? kpis?.totalReceivables ?? 0;
     const totalReceivables = kpis?.totalReceivables ?? 0;
     const collectedPct =
-      totalReceivables > 0
-        ? Math.max(0, Math.min(100, ((totalReceivables - pending) / totalReceivables) * 100))
-        : 100;
+      typeof data?.cashFlow?.paidPct === 'number'
+        ? Math.max(0, Math.min(100, data.cashFlow.paidPct))
+        : totalReceivables > 0
+          ? 0
+          : 100;
     return [
       {
         label: 'Total Revenue',
@@ -142,7 +145,7 @@ export function DashboardPage() {
         color: (kpis?.netProfit ?? 0) >= 0 ? 'text-success' : 'text-destructive',
         bg: (kpis?.netProfit ?? 0) >= 0 ? 'from-success/20 to-success/5' : 'from-destructive/20 to-destructive/5',
         trend: data?.trends?.netProfit ?? null,
-        sub: `${pct(kpis?.marginPct ?? 0)} margin`,
+        sub: `${pct(kpis?.marginPct ?? 0, 2)} net margin`,
         series: monthly.map((m) => m.netProfit),
         sparkColor: 'var(--color-chart-3)',
       },
@@ -167,7 +170,7 @@ export function DashboardPage() {
         progress: collectedPct,
       },
     ];
-  }, [kpis, data?.trends, monthly]);
+  }, [kpis, data?.trends, data?.cashFlow, monthly]);
 
   const fullName = (
     (session?.user?.user_metadata?.full_name as string | undefined) ||

@@ -242,39 +242,41 @@ dashboardRouter.get('/dashboard', requireAuth, requireBusiness, validateQuery(da
     // Best sellers: join through invoices!inner so a line item from another
     // business or a draft/cancelled document can never enter this tenant's chart.
     const lineRows = await fetchAllRows<{
-      product_id: string;
+      product_id: string | null;
       qty: number;
       taxable_value: number;
+      unit_cost: number | null;
     }>(
       (from, to) =>
         admin
           .from('invoice_items')
-          .select('product_id, qty, taxable_value, invoices!inner(date, status, business_id)')
+          .select('product_id, qty, taxable_value, unit_cost, invoices!inner(date, status, business_id)')
           .eq('business_id', businessId)
           .eq('invoices.business_id', businessId)
           .not('invoices.status', 'in', '(draft,cancelled)')
           .gte('invoices.date', start)
           .lte('invoices.date', end)
-          .not('product_id', 'is', null)
           .order('id', { ascending: true })
           .range(from, to),
       'DASHBOARD_TOP_PRODUCTS_FAILED',
     );
-    const productRows = await fetchAllRows<{ id: string; name: string }>(
+    const productRows = await fetchAllRows<{ id: string; name: string; category: string | null }>(
       (from, to) =>
         admin
           .from('products')
-          .select('id, name')
+          .select('id, name, category')
           .eq('business_id', businessId)
           .order('id', { ascending: true })
           .range(from, to),
       'DASHBOARD_PRODUCT_NAMES_FAILED',
     );
     const nameById = new Map(productRows.map((p) => [String(p.id), String(p.name)]));
+    const categoryById = new Map(productRows.map((p) => [String(p.id), p.category || 'Other']));
     const unitsByProduct = new Map<string, number>();
     const revenueByProduct = new Map<string, number>();
     for (const row of lineRows) {
-      const pid = String(row.product_id);
+      const pid = row.product_id ? String(row.product_id) : null;
+      if (!pid) continue;
       unitsByProduct.set(pid, (unitsByProduct.get(pid) ?? 0) + Number(row.qty ?? 0));
       revenueByProduct.set(pid, (revenueByProduct.get(pid) ?? 0) + Number(row.taxable_value ?? 0));
     }
@@ -438,29 +440,33 @@ dashboardRouter.get('/dashboard', requireAuth, requireBusiness, validateQuery(da
         };
       });
 
-    const categoryRows = await fetchAllRows<{ category: string | null; revenue: number; gross_profit: number }>(
-      (from, to) =>
-        admin
-          .from('v_product_margins')
-          .select('category, revenue, gross_profit')
-          .eq('business_id', businessId)
-          .gt('units_sold', 0)
-          .order('product_id', { ascending: true })
-          .range(from, to),
-      'DASHBOARD_CATEGORIES_FAILED',
-    );
+    // Category split must use the same invoice lines and date window as the KPI
+    // cards. v_product_margins is all-time, which made the pie total disagree
+    // with period revenue.
     const categoryMap = new Map<string, { revenue: number; profit: number }>();
-    for (const row of categoryRows) {
-      const key = row.category || 'Other';
+    for (const row of lineRows) {
+      const pid = row.product_id ? String(row.product_id) : null;
+      const key = (pid ? categoryById.get(pid) : null) ?? 'Other';
       const cur = categoryMap.get(key) ?? { revenue: 0, profit: 0 };
-      cur.revenue += Number(row.revenue ?? 0);
-      cur.profit += Number(row.gross_profit ?? 0);
+      const revenue = Number(row.taxable_value ?? 0);
+      cur.revenue += revenue;
+      cur.profit += revenue - Number(row.qty ?? 0) * Number(row.unit_cost ?? 0);
       categoryMap.set(key, cur);
     }
-    const categories = [...categoryMap.entries()]
+    const sortedCategories = [...categoryMap.entries()]
       .map(([name, v]) => ({ name, revenue: round2(v.revenue), profit: round2(v.profit) }))
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 6);
+      .sort((a, b) => b.revenue - a.revenue);
+    // Keep the pie readable without losing money: fold the long tail into
+    // "Other" so the centre total still equals period revenue.
+    const categories = sortedCategories.slice(0, 5);
+    const tail = sortedCategories.slice(5);
+    if (tail.length) {
+      categories.push({
+        name: 'Other',
+        revenue: round2(tail.reduce((a, c) => a + c.revenue, 0)),
+        profit: round2(tail.reduce((a, c) => a + c.profit, 0)),
+      });
+    }
 
     const stockRows = await fetchAllRows<{ current_stock: number; avg_cost: number }>(
       (from, to) =>

@@ -255,14 +255,14 @@ const SUPPLIER_NAMES = [
 ];
 
 const EXPENSE_SEED: Array<[string, number, number, string]> = [
-  ['rent', 14500, 72, 'Shop rent'],
-  ['salary', 38500, 80, 'Staff wages'],
-  ['electricity', 6820, 64, 'MSEB bill'],
-  ['transport', 9210, 58, 'Delivery lorry'],
-  ['packaging', 6250, 51, 'Boxes and tape'],
-  ['marketing', 5180, 69, 'Local ads'],
-  ['utilities', 3240, 45, 'Water and internet'],
-  ['maintenance', 2870, 38, 'Godown repair'],
+  ['rent', 14500, 2, 'Shop rent'],
+  ['salary', 38500, 5, 'Staff wages'],
+  ['electricity', 6820, 8, 'MSEB bill'],
+  ['transport', 9210, 11, 'Delivery lorry'],
+  ['packaging', 6250, 14, 'Boxes and tape'],
+  ['marketing', 5180, 17, 'Local ads'],
+  ['utilities', 3240, 20, 'Water and internet'],
+  ['maintenance', 2870, 23, 'Godown repair'],
 ];
 
 interface OperatorArtifact {
@@ -483,6 +483,7 @@ function transactionRow(doc: Doc) {
     contact_id: doc.contact_id,
     contact_name: doc.contact_name,
     date: doc.date,
+    due_date: doc.due_date,
     status: doc.status,
     total: doc.total,
     amount_paid: doc.amount_paid,
@@ -539,6 +540,8 @@ function reportPayload(type: string, start: string, end: string, category: strin
         { label: 'COGS', value: cogs, kind: 'money' },
         { label: 'Gross Profit', value: gross, kind: 'money' },
         { label: 'Net Profit', value: round2(gross - opEx), kind: 'money' },
+        { label: 'Gross Margin', value: sales > 0 ? round2((gross / sales) * 100) : 0, kind: 'percent' },
+        { label: 'Net Margin', value: sales > 0 ? round2(((gross - opEx) / sales) * 100) : 0, kind: 'percent' },
       ],
       summary: { revenue: sales, cogs, grossProfit: gross, operatingExpenses: opEx, netProfit: round2(gross - opEx) },
     };
@@ -772,7 +775,7 @@ function dashboardPayload(range: string) {
       };
     });
   const catMap = new Map<string, { revenue: number; profit: number }>();
-  for (const x of allSales) for (const i of x.items) {
+  for (const x of salesDocs) for (const i of x.items) {
     const p = d.products.find((v) => v.id === i.product_id);
     const key = p?.category ?? 'Other';
     const cur = catMap.get(key) ?? { revenue: 0, profit: 0 };
@@ -1106,7 +1109,7 @@ function localGeneralFallback(text: string, context: Record<string, unknown>): s
     return 'Hello! I’m BizPilot Copilot — your AI assistant inside BizPilot AI. Ask me anything, about your business or not.';
   }
   if (/\b(business|profit|revenue|sales|expense|stock|client|dues|overdue|margin)\b/.test(lower)) {
-    return `I can see your last month: **₹${inr(kpis?.revenue ?? 0)}** revenue, **₹${inr(kpis?.netProfit ?? 0)}** net profit. Ask again or connect your account for live details.`;
+    return `I can see your last month: **${inr(kpis?.revenue ?? 0)}** revenue, **${inr(kpis?.netProfit ?? 0)}** net profit. Ask again or connect your account for live details.`;
   }
   return `I couldn’t reach AI services right now. Please try again in a moment — I’m ready to answer anything else.`;
 }
@@ -1501,6 +1504,21 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
   const q = query(rawPath);
   const b = body(init);
   const method = (init.method ?? 'GET').toUpperCase();
+  const GUEST_WRITE_BLOCKED = new Set([
+    '/products',
+    '/products/bulk-import',
+    '/stock-movements/adjustments',
+    '/contacts',
+    '/transactions',
+    '/expenses',
+    '/payments',
+    '/documents',
+    '/ocr/parse',
+    '/ocr/save',
+  ]);
+  if (isGuestSession() && !['GET', 'HEAD'].includes(method) && GUEST_WRITE_BLOCKED.has(path)) {
+    return json({ error: 'Guest demo mode is read-only' }, 403).json() as Promise<T>;
+  }
 
   if (path === '/health') return passthrough(rawPath, init).then((r) => r.json()) as Promise<T>;
   if (path === '/me' && method === 'GET') {
@@ -1620,6 +1638,12 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
       }));
       const last = docs[0]?.date ?? null;
       const days = last ? Math.floor((Date.now() - new Date(`${last}T00:00:00`).getTime()) / 86_400_000) : 999;
+      const today = isoDaysAgo(0);
+      const overdueDocs = docs.filter((x) => x.balance > 0.01 && x.due_date && x.due_date < today);
+      const oldestOverdueDays = overdueDocs.reduce(
+        (max, x) => Math.max(max, Math.floor((new Date(`${today}T00:00:00`).getTime() - new Date(`${x.due_date}T00:00:00`).getTime()) / 86_400_000)),
+        0,
+      );
       return json({
         contact: {
           ...bal,
@@ -1657,6 +1681,11 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
         lastOrderDate: last,
         churnRisk: days > 30 ? 'high' : days > 15 ? 'medium' : 'low',
         daysSinceLastOrder: days === 999 ? null : days,
+        averageDaysLate: null,
+        paymentsAnalyzed: 0,
+        onTimePayments: 0,
+        overdueDocuments: overdueDocs.length,
+        oldestOverdueDays,
       }).json() as Promise<T>;
     }
     if (path === '/contacts' && method === 'GET') {
@@ -1910,8 +1939,8 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
       if (/(profit|revenue|sales|kamai|munafa|मुनाफा|रेवेन्यू|business kaisa)/i.test(lower)) {
         executed_actions.push({ type: 'query_business_data', label: 'Fetched profit summary', status: 'ok' });
         return reply(
-          lang === 'en' ? `This month's revenue is ₹${inr(dash.kpis.revenue)} and net profit is ₹${inr(dash.kpis.netProfit)}.` : `Is mahine revenue ₹${inr(dash.kpis.revenue)} aur net profit ₹${inr(dash.kpis.netProfit)} hai.`,
-          `## Profit Summary\n| Metric | Value |\n|---|---:|\n| Revenue | ₹${inr(dash.kpis.revenue)} |\n| Net Profit | ₹${inr(dash.kpis.netProfit)} |\n| Expenses | ₹${inr(dash.kpis.expenses)} |\n| Margin | ${dash.kpis.marginPct}% |`
+          lang === 'en' ? `This month's revenue is ${inr(dash.kpis.revenue)} and net profit is ${inr(dash.kpis.netProfit)}.` : `Is mahine revenue ${inr(dash.kpis.revenue)} aur net profit ${inr(dash.kpis.netProfit)} hai.`,
+          `## Profit Summary\n| Metric | Value |\n|---|---:|\n| Revenue | ${inr(dash.kpis.revenue)} |\n| Net Profit | ${inr(dash.kpis.netProfit)} |\n| Expenses | ${inr(dash.kpis.expenses)} |\n| Margin | ${dash.kpis.marginPct}% |`
         );
       }
 
@@ -1923,8 +1952,8 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
         executed_actions.push({ type: 'query_business_data', label: 'Fetched client dues', status: 'ok' });
         const top = rows[0];
         return reply(
-          top ? (lang === 'en' ? `${top.name} has ₹${inr(top.outstanding)} pending.` : `${top.name} par ₹${inr(top.outstanding)} baaki hai.`) : (lang === 'en' ? 'No pending dues found.' : 'Koi pending dues nahi mila.'),
-          `## Pending Dues\n${rows.map((c)=>`- **${c.name}**: ₹${inr(c.outstanding)}`).join('\n') || '- No pending dues'}`
+          top ? (lang === 'en' ? `${top.name} has ${inr(top.outstanding)} pending.` : `${top.name} par ${inr(top.outstanding)} baaki hai.`) : (lang === 'en' ? 'No pending dues found.' : 'Koi pending dues nahi mila.'),
+          `## Pending Dues\n${rows.map((c)=>`- **${c.name}**: ${inr(c.outstanding)}`).join('\n') || '- No pending dues'}`
         );
       }
 
@@ -1932,7 +1961,7 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
       if (/(top product|best product|sabse zyada|सबसे ज्यादा|highest margin)/i.test(lower)) {
         const top = [...d.products].sort((a,b2)=> (b2.selling_price-b2.purchase_price) - (a.selling_price-a.purchase_price)).slice(0,5);
         executed_actions.push({ type: 'query_business_data', label: 'Fetched top products', status: 'ok' });
-        return reply(lang === 'en' ? `Top product by margin is ${top[0]?.name || 'not available'}.` : `Sabse achha margin ${top[0]?.name || 'available nahi'} par hai.`, `## Top Products\n${top.map((p)=>`- **${p.name}**: margin ₹${inr(p.selling_price-p.purchase_price)} | stock ${p.current_stock}`).join('\n')}`);
+        return reply(lang === 'en' ? `Top product by margin is ${top[0]?.name || 'not available'}.` : `Sabse achha margin ${top[0]?.name || 'available nahi'} par hai.`, `## Top Products\n${top.map((p)=>`- **${p.name}**: margin ${inr(p.selling_price-p.purchase_price)} | stock ${p.current_stock}`).join('\n')}`);
       }
 
       // Expense log
@@ -1943,8 +1972,8 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
           const cat = /rent/i.test(lower) ? 'rent' : /electric/i.test(lower) ? 'electricity' : /salary|salar/i.test(lower) ? 'salary' : /packag/i.test(lower) ? 'packaging' : /transport/i.test(lower) ? 'transport' : 'other';
           d.expenses.unshift({ id: uid('exp'), category: cat, amount: round2(amount), vendor: null, expense_date: isoDaysAgo(0), payment_mode: 'cash', notes: 'Added via voice (guest)', created_at: new Date().toISOString() } as any);
           ui_commands.push({ type: 'invalidate', payload: { keys: ['dashboard', 'expenses'] } });
-          executed_actions.push({ type: 'log_expense', label: `Logged expense ₹${inr(amount)} (${cat})`, status: 'ok' });
-          return reply(lang === 'en' ? `Logged ₹${inr(amount)} ${cat} expense.` : `₹${inr(amount)} ka ${cat} expense add kar diya.`, `✅ **Expense logged**\n- Amount: ₹${inr(amount)}\n- Category: ${cat}`);
+          executed_actions.push({ type: 'log_expense', label: `Logged expense ${inr(amount)} (${cat})`, status: 'ok' });
+          return reply(lang === 'en' ? `Logged ${inr(amount)} ${cat} expense.` : `${inr(amount)} ka ${cat} expense add kar diya.`, `✅ **Expense logged**\n- Amount: ${inr(amount)}\n- Category: ${cat}`);
         }
         ui_commands.push({ type: 'navigate', payload: { route: '/app/finance' } });
         executed_actions.push({ type: 'navigate', label: 'Navigated to expenses', status: 'ok' });
@@ -1957,9 +1986,9 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
         const row = contact ? contactRow(contact) : null;
         const due = row?.outstanding ?? 0;
         if (row) {
-          ui_commands.push({ type: 'draft_reminder', payload: { clientId: row.id, clientName: row.name, phone: (contact as any).phone, amount: due, messageHi: `Namaste ${row.name} ji, aapka ₹${inr(due)} ka payment pending hai. Kripya jaldi payment kar dein. Dhanyavaad.`, messageEn: `Hello ${row.name}, your pending payment of ₹${inr(due)} is due. Please pay at your convenience. Thank you.` } });
+          ui_commands.push({ type: 'draft_reminder', payload: { clientId: row.id, clientName: row.name, phone: (contact as any).phone, amount: due, messageHi: `Namaste ${row.name} ji, aapka ${inr(due)} ka payment pending hai. Kripya jaldi payment kar dein. Dhanyavaad.`, messageEn: `Hello ${row.name}, your pending payment of ${inr(due)} is due. Please pay at your convenience. Thank you.` } });
           executed_actions.push({ type: 'draft_reminder', label: `Drafted reminder for ${row.name}`, status: 'ok' });
-          return reply(lang === 'en' ? `Drafted WhatsApp reminder for ${row.name}.` : `${row.name} ke liye WhatsApp reminder draft kar diya.`, `## Reminder Draft\n- Client: **${row.name}**\n- Due: ₹${inr(due)}`);
+          return reply(lang === 'en' ? `Drafted WhatsApp reminder for ${row.name}.` : `${row.name} ke liye WhatsApp reminder draft kar diya.`, `## Reminder Draft\n- Client: **${row.name}**\n- Due: ${inr(due)}`);
         }
       }
 
@@ -2009,7 +2038,7 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
           client: c.name, phone: c.phone,
           outstanding: bal.outstanding, overdueDays: bal.oldest_days,
           invoices: bills.slice(0, 4).map((x) => ({ invoice_no: x.invoice_number, balance: x.balance })),
-          message: `Namaste ${c.name}, a gentle reminder that invoice(s) ${bills.slice(0, 4).map((x) => `#${x.invoice_number}`).join(', ')} for ₹${inr(bal.outstanding)} are pending. Kindly arrange payment at your earliest convenience. Thank you!`,
+          message: `Namaste ${c.name}, a gentle reminder that invoice(s) ${bills.slice(0, 4).map((x) => `#${x.invoice_number}`).join(', ')} for ${inr(bal.outstanding)} are pending. Kindly arrange payment at your earliest convenience. Thank you!`,
         };
       }).filter((r) => r.outstanding > 0 && r.overdueDays > 0 && (!filter || r.client.toLowerCase().includes(filter))).slice(0, 10);
       return json({ reminders, generatedAt: new Date().toISOString() }).json() as Promise<T>;
@@ -2026,7 +2055,7 @@ export async function guestFetch<T>(rawPath: string, init: RequestInit = {}): Pr
         items, totalCost,
         supplier: d.contacts.find((c) => c.type === 'supplier') ?? null,
         draft: { title: `Draft Purchase Order — ${isoDaysAgo(0)}`, lines: items.map((i) => `${i.product}: ${i.suggestedQty} ${i.unit}`), totalCost },
-        narrative: `${items.length} products are below reorder level. Prioritise ${items[0]?.product ?? 'fast movers'} and budget approximately ₹${inr(totalCost)}.`,
+        narrative: `${items.length} products are below reorder level. Prioritise ${items[0]?.product ?? 'fast movers'} and budget approximately ${inr(totalCost)}.`,
       }).json() as Promise<T>;
     }
     if (path.startsWith('/automations/digest')) {

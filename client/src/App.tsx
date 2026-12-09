@@ -24,7 +24,6 @@ const AiAssistantPage = lazy(() => import('@/pages/ai-assistant').then((m) => ({
 const OperatorPage = lazy(() => import('@/pages/operator').then((m) => ({ default: m.OperatorPage })));
 const SettingsPage = lazy(() => import('@/pages/settings').then((m) => ({ default: m.SettingsPage })));
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
-const ModulePlaceholder = lazy(() => import('@/pages/module-placeholder').then((m) => ({ default: m.ModulePlaceholder })));
 const NotFoundPage = lazy(() => import('@/pages/not-found').then((m) => ({ default: m.NotFoundPage })));
 const DemoPage = lazy(() => import('@/pages/demo').then((m) => ({ default: m.DemoPage })));
 const PricingPage = lazy(() => import('@/pages/pricing').then((m) => ({ default: m.PricingPage })));
@@ -119,13 +118,13 @@ export default function App() {
               <Route index element={<Navigate to="/app/dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="inventory" element={<InventoryPage />} />
-              <Route path="sales" element={<ModulePlaceholder moduleKey="sales" />} />
-              <Route path="purchases" element={<ModulePlaceholder moduleKey="purchases" />} />
-              <Route path="suppliers" element={<ModulePlaceholder moduleKey="suppliers" />} />
+              <Route path="sales" element={<TransactionsPage />} />
+              <Route path="purchases" element={<TransactionsPage />} />
+              <Route path="suppliers" element={<ClientsPage contactType="supplier" />} />
               <Route path="invoices" element={<TransactionsPage />} />
               <Route path="transactions" element={<TransactionsPage />} />
               <Route path="finance" element={<FinancePage />} />
-              <Route path="expenses" element={<ModulePlaceholder moduleKey="finance" />} />
+              <Route path="expenses" element={<Navigate to="/app/finance" replace />} />
               <Route path="clients" element={<ClientsPage />} />
               <Route path="crm" element={<Navigate to="/app/clients" replace />} />
               <Route path="ocr" element={<OcrPage />} />
