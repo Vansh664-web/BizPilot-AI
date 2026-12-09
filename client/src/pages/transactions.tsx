@@ -726,15 +726,11 @@ function TransactionDetailModal({
 }) {
   const [pdfBusy, setPdfBusy] = useState<'download' | 'share' | null>(null);
 
-  async function invoiceContext() {
-    return { businessName, businessGstin };
-  }
-
   async function onDownloadPdf() {
     if (!data) return;
     setPdfBusy('download');
     try {
-      await downloadInvoicePdf(data, await invoiceContext());
+      await downloadInvoicePdf(data, { businessName, businessGstin });
       toast.success('Invoice PDF downloaded');
     } catch (err) {
       toast.error('Could not create invoice PDF', { description: err instanceof Error ? err.message : '' });
@@ -747,7 +743,7 @@ function TransactionDetailModal({
     if (!data) return;
     setPdfBusy('share');
     try {
-      const result = await shareInvoicePdf(data, await invoiceContext());
+      const result = await shareInvoicePdf(data, { businessName, businessGstin });
       if (result === 'downloaded') {
         toast.success('Sharing not supported here — PDF downloaded', { description: 'Share the downloaded invoice file.' });
       } else if (result === 'shared') {
