@@ -342,8 +342,7 @@ transactionsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 
           unit_cost: round4(computed.cogs / item.qty),
         })),
       );
-      // Freight outward on sales = expensed (freight inward is capitalised into
-      // landed_unit_cost of purchases).
+      // Freight outward on sales = expensed.
       if (body.transport_cost > 0) {
         await admin.from('expenses').insert({
           business_id: ctx.businessId,
@@ -401,28 +400,10 @@ transactionsRouter.post('/', requireAuth, requireBusiness, requireRole('owner', 
           igst_amount: computed.igst,
           tax_amount: computed.tax,
           line_total: computed.lineTotal,
-          landed_unit_cost: round4(computed.cogs / item.qty),
+          // landed_unit_cost is derived by trg_purchase_items_cost from rate
+          // and discount; stock and average cost are synced by the DB triggers.
         })),
       );
-      // Update product stock and average cost on purchase bill save
-      for (const line of lines) {
-        const productId = line.item.product_id;
-        const qtyDelta = line.item.qty;
-        if (!productId || qtyDelta <= 0) continue;
-        const { data: product, error: prodError } = await admin
-          .from('products')
-          .select('current_stock, avg_cost')
-          .eq('id', productId)
-          .maybeSingle();
-        if (prodError || !product) continue;
-        const newStock = round2(product.current_stock + qtyDelta);
-        const cogs = round4(line.computed.cogs / line.item.qty);
-        const newAvgCost = round2((product.avg_cost * product.current_stock + cogs * qtyDelta) / newStock);
-        await admin
-          .from('products')
-          .update({ current_stock: newStock, avg_cost: newAvgCost })
-          .eq('id', productId);
-      }
       indexAsync(ctx.businessId, [transactionChunk({ ...data, total, amount_paid: amountPaid, balance: round2(total - amountPaid), status, contacts: [{ name: contact.name }] })]);
       res.status(201).json({ type: 'purchase', id: data.id, invoice_number: docNo });
     }

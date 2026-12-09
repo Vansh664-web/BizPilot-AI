@@ -31,3 +31,7 @@ tmp/
 *.local
 coverage/
 .vercel
+
+# Local design workspace / native scratch
+.21st/
+rust/
