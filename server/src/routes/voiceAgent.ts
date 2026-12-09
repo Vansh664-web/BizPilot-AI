@@ -408,7 +408,7 @@ async function executeTool(
         min_stock_alert: 0,
         is_active: true,
       };
-      const { data, error } = await admin.from('products').insert(insert).select('*').maybeSingle();
+      const { data, error } = await admin.from('products').insert(insert).select('id, name, sku, category, unit, purchase_price, selling_price, gst_rate, min_stock_alert, is_active, image_url').maybeSingle();
       if (error || !data) throw new AppError(500, 'PRODUCT_CREATE_FAILED', error?.message ?? 'Could not create product.');
       indexAsync(businessId, [productChunk(data)]);
       response.executed_actions.push({ type: 'manage_inventory', label: `Added product: ${data.name}`, status: 'ok', data: { id: data.id } });
@@ -423,7 +423,7 @@ async function executeTool(
       if (args.selling_price !== undefined) patch.selling_price = Number(args.selling_price);
       if (args.purchase_price !== undefined) patch.purchase_price = Number(args.purchase_price);
     }
-    const { data, error } = await admin.from('products').update(patch).eq('id', existing.id).eq('business_id', businessId).select('*').maybeSingle();
+    const { data, error } = await admin.from('products').update(patch).eq('id', existing.id).eq('business_id', businessId).select('id, name, sku, category, unit, purchase_price, selling_price, gst_rate, min_stock_alert, is_active, image_url').maybeSingle();
     if (error || !data) throw new AppError(500, 'PRODUCT_UPDATE_FAILED', error?.message ?? 'Could not update product.');
     indexAsync(businessId, [productChunk(data)]);
     response.executed_actions.push({ type: 'manage_inventory', label: `Updated ${data.name}`, status: 'ok', data: { id: data.id } });
