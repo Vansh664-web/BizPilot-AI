@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Brand } from '@/components/brand';
+import { AccentSwitcher } from '@/components/layout/accent-switcher';
 import { BusinessSwitcher } from '@/components/layout/business-switcher';
 import { CommandMenu } from '@/components/layout/command-menu';
 import { NotificationBell } from '@/components/layout/notification-bell';
@@ -102,7 +103,7 @@ export function AppShell() {
           </div>
           <div className="space-y-1">
             {SIDEBAR_NAV.filter((i) => i.href !== '/app/settings').map((item) => (
-              <SidebarLink key={item.href} item={item} collapsed={collapsed} />
+              <SidebarLink key={item.href} item={item} collapsed={collapsed} indicatorGroup="desktop" />
             ))}
           </div>
 
@@ -115,13 +116,13 @@ export function AppShell() {
           </div>
           <div className="space-y-1">
             {SECONDARY_NAV.map((item) => (
-              <SidebarLink key={item.href} item={item} collapsed={collapsed} />
+              <SidebarLink key={item.href} item={item} collapsed={collapsed} indicatorGroup="desktop" />
             ))}
           </div>
         </nav>
 
         <div className="shrink-0 border-t border-sidebar-border p-2">
-          <SidebarLink item={SIDEBAR_NAV.find((i) => i.href === '/app/settings')!} collapsed={collapsed} />
+          <SidebarLink item={SIDEBAR_NAV.find((i) => i.href === '/app/settings')!} collapsed={collapsed} indicatorGroup="desktop" />
           <button
             type="button"
             onClick={() => { setCollapsed((v) => !v); play('click'); }}
@@ -175,7 +176,7 @@ export function AppShell() {
             </div>
             <div className="space-y-1">
               {SIDEBAR_NAV.filter((i) => i.href !== '/app/settings').map((item) => (
-                <SidebarLink key={item.href} item={item} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+                <SidebarLink key={item.href} item={item} collapsed={false} indicatorGroup="mobile" onNavigate={() => setMobileOpen(false)} />
               ))}
             </div>
             <div className="mt-6 mb-2 px-3">
@@ -183,11 +184,11 @@ export function AppShell() {
             </div>
             <div className="space-y-1">
               {SECONDARY_NAV.map((item) => (
-                <SidebarLink key={item.href} item={item} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+                <SidebarLink key={item.href} item={item} collapsed={false} indicatorGroup="mobile" onNavigate={() => setMobileOpen(false)} />
               ))}
             </div>
             <div className="mt-4 border-t border-sidebar-border pt-4">
-              <SidebarLink item={SIDEBAR_NAV.find((i) => i.href === '/app/settings')!} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+              <SidebarLink item={SIDEBAR_NAV.find((i) => i.href === '/app/settings')!} collapsed={false} indicatorGroup="mobile" onNavigate={() => setMobileOpen(false)} />
             </div>
           </nav>
           <div className="border-t border-sidebar-border p-3">
@@ -227,7 +228,15 @@ export function AppShell() {
               <ChevronRight className="hidden size-3 sm:inline" />
               <span className="truncate font-medium text-foreground/80">{pageTitle}</span>
             </div>
-            <h2 className="truncate font-heading text-[15px] font-semibold leading-tight sm:text-base">{pageTitle}</h2>
+            <motion.h2
+              key={pageTitle}
+              initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="truncate font-heading text-[15px] font-semibold leading-tight sm:text-base"
+            >
+              {pageTitle}
+            </motion.h2>
           </div>
 
           <button
@@ -251,6 +260,7 @@ export function AppShell() {
             </Button>
             <NotificationBell className="size-9 rounded-full" iconClassName="size-[17px]" />
             <SoundToggle />
+            <AccentSwitcher />
             <div className="hidden xl:block"><BusinessSwitcher /></div>
             <UserMenu />
           </div>
@@ -278,12 +288,18 @@ function SidebarLink({
   item,
   collapsed,
   onNavigate,
+  indicatorGroup,
 }: {
   item: { label: string; href: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; description: string };
   collapsed: boolean;
   onNavigate?: () => void;
+  /** When set, the active rail slides between items instead of jumping. */
+  indicatorGroup?: string;
 }) {
   const Icon = item.icon;
+  const reduceMotion = useReducedMotion();
+  const indicatorClass =
+    'absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-full bg-gradient-to-b from-primary to-[var(--primary-2)] shadow-nav-dot';
   return (
     <NavLink
       to={item.href}
@@ -295,14 +311,22 @@ function SidebarLink({
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           collapsed && 'justify-center px-0',
           isActive
-            ? 'bg-[var(--sidebar-active)] text-primary-2 shadow-[inset_0_0_0_1px_rgba(0,123,167,0.28)]'
+            ? 'bg-[var(--sidebar-active)] text-primary-2 shadow-active-nav'
             : 'text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground',
         )
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && <span className="absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-full bg-gradient-to-b from-primary to-[var(--primary-2)] shadow-[0_0_10px_rgba(0,153,209,0.55)]" />}
+          {isActive && (indicatorGroup && !reduceMotion ? (
+            <motion.span
+              layoutId={`nav-active-${indicatorGroup}`}
+              transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+              className={indicatorClass}
+            />
+          ) : (
+            <span className={indicatorClass} />
+          ))}
           <Icon
             className={cn('size-[18px] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5', isActive && 'text-primary-2')}
             strokeWidth={isActive ? 2.2 : 1.8}

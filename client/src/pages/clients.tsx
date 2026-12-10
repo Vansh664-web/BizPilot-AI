@@ -209,7 +209,7 @@ export function ClientsPage({ contactType = 'customer' }: { contactType?: 'custo
             {isSupplier ? 'Payables intelligence' : 'Relationship intelligence'}
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">
-            {isSupplier ? 'Suppliers & Payables' : 'Clients & CRM'}
+            {isSupplier ? 'Suppliers & Payables' : 'Clients & Receivables'}
           </h1>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
             {isSupplier
@@ -293,7 +293,7 @@ export function ClientsPage({ contactType = 'customer' }: { contactType?: 'custo
             <div className="space-y-2 p-4">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full rounded" />)}</div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table stickyFirstColumn>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{isSupplier ? 'Supplier' : 'Client'}</TableHead>

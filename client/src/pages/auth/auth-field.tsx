@@ -41,9 +41,9 @@ export function AuthField({
     <div className="space-y-1.5">
       <div
         className={cn(
-          'group relative rounded-xl border bg-surface-input transition-all duration-200',
+          'group relative rounded-lg border bg-surface-input transition-all duration-200',
           focused
-            ? 'border-accent-rose/60 bg-surface-input ring-[3px] ring-[var(--accent-rose-soft)] shadow-[0_0_24px_-8px_var(--accent-rose)]'
+            ? 'border-primary-2/60 bg-surface-input ring-[3px] ring-ring/25 shadow-[0_0_24px_-10px_var(--primary-2)]'
             : 'border-input hover:border-primary/40',
           error && 'border-destructive/60 ring-2 ring-destructive/10',
         )}
@@ -51,7 +51,7 @@ export function AuthField({
         <span
           className={cn(
             'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-200',
-            focused ? 'text-accent-rose-hover' : 'text-muted-foreground group-hover:text-foreground/70',
+            focused ? 'text-primary-2' : 'text-muted-foreground group-hover:text-foreground/70',
           )}
         >
           {icon}
@@ -69,7 +69,7 @@ export function AuthField({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={cn(
-            'peer h-[54px] w-full rounded-xl bg-transparent pl-10 pr-3 pb-1.5 pt-5 text-sm text-foreground outline-none',
+            'peer h-[54px] w-full rounded-lg bg-transparent pl-10 pr-3 pb-1.5 pt-5 text-sm text-foreground outline-none',
             'placeholder:text-transparent',
             trailing && 'pr-11',
           )}
@@ -81,8 +81,9 @@ export function AuthField({
           className={cn(
             'pointer-events-none absolute left-10 origin-left transition-all duration-200',
             active
-              ? 'top-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-accent-rose-hover'
+              ? 'top-1.5 text-[10px] font-semibold uppercase tracking-[0.08em]'
               : 'top-1/2 -translate-y-1/2 text-sm text-muted-foreground',
+            active && (focused ? 'text-primary-2' : 'text-muted-foreground'),
           )}
         >
           {label}

@@ -27,7 +27,7 @@ export function TestimonialsSection() {
     <section className="px-6 py-20 lg:py-28">
       <div className="mx-auto max-w-7xl">
         <div className="mx-auto mb-12 max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary-2">Trust</p>
+          <p className="text-eyebrow">Trust</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Built for busy business owners</h2>
           <p className="mt-4 text-lg text-muted-foreground">
             Early feedback from traders who want clarity without complexity.

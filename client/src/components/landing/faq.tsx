@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ChevronDown } from 'lucide-react';
 
 const FAQS = [
   {
@@ -42,23 +42,28 @@ const FAQS = [
 export function FaqSection() {
   return (
     <section id="faq" className="scroll-mt-24 py-20 lg:py-28">
-      <div className="mx-auto max-w-4xl px-6">
-        <div className="mb-12 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary-2">FAQ</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Frequently asked questions</h2>
-          <p className="mt-4 text-lg text-muted-foreground">Quick answers to help you get started with confidence.</p>
+      <div className="mx-auto max-w-3xl px-6">
+        <div className="mb-10 text-center">
+          <p className="text-eyebrow">FAQ</p>
+          <h2 className="mt-2 font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
+            Frequently asked questions
+          </h2>
+          <p className="mt-4 text-base text-muted-foreground">
+            Quick answers to help you get started with confidence.
+          </p>
         </div>
 
-        <div className="grid gap-4">
-          {FAQS.map((item) => (
-            <Card key={item.q} className="border-border/70">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base font-semibold leading-snug">{item.q}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">{item.a}</p>
-              </CardContent>
-            </Card>
+        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {FAQS.map((item, index) => (
+            <details key={item.q} className="group" open={index === 0}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium transition-colors hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+                {item.q}
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+              </summary>
+              <div className="px-5 pb-4">
+                <p className="text-[13.5px] leading-relaxed text-muted-foreground">{item.a}</p>
+              </div>
+            </details>
           ))}
         </div>
       </div>

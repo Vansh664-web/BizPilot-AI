@@ -137,7 +137,7 @@ export function DashboardAiOperatorCard() {
   const metrics = data.briefing.metrics;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-accent-rose/25 bg-card text-foreground shadow-[0_18px_60px_-32px_rgba(255,30,110,0.35)]">
+    <section className="relative overflow-hidden rounded-2xl border border-accent-rose/25 bg-card text-foreground shadow-ai">
       <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-accent-rose/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 left-1/3 size-80 rounded-full bg-primary/10 blur-3xl" />
       <div className="relative grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.55fr_0.9fr]">
@@ -296,11 +296,11 @@ function BriefMetric({
 
 function HealthRing({ score }: { score: number }) {
   const safe = Math.max(0, Math.min(100, Math.round(score)));
-  const color = safe >= 70 ? '#10b981' : safe >= 45 ? '#f59e0b' : '#ff1e6e';
+  const color = safe >= 70 ? 'var(--success)' : safe >= 45 ? 'var(--warning)' : 'var(--accent-rose)';
   return (
     <div className="relative grid size-16 shrink-0 place-items-center">
       <svg viewBox="0 0 36 36" className="size-16 -rotate-90">
-        <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="3" />
+        <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--border)" strokeWidth="3" />
         <circle
           cx="18"
           cy="18"
@@ -578,7 +578,7 @@ export function AiOperatorWorkspace() {
 function OperatorHero({ data }: { data: OperatorSnapshot }) {
   const metrics = data.briefing.metrics;
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-accent-rose/25 bg-card text-foreground shadow-[0_18px_60px_-32px_rgba(255,30,110,0.35)]">
+    <section className="relative overflow-hidden rounded-2xl border border-accent-rose/25 bg-card text-foreground shadow-ai">
       <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-accent-rose/15 blur-3xl" />
       <div className="relative grid gap-5 p-5 sm:p-6 lg:grid-cols-[1.6fr_0.9fr]">
         <div>

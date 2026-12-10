@@ -23,7 +23,9 @@ export function dayBoundsIST(date: string): { start: string; end: string } {
 export function addDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
-  return localISODate(value);
+  // Format in UTC: the result is a business date, so the machine's timezone
+  // must never shift it by a day.
+  return value.toISOString().slice(0, 10);
 }
 
 export function fiscalYearStart(date = new Date()): string {

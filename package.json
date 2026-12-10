@@ -2,7 +2,7 @@
   "name": "bizpilot-ai",
   "private": true,
   "version": "0.1.0",
-  "description": "BizPilot AI \u2014 Your Business. Your Data. Your AI Growth Partner.",
+  "description": "BizPilot AI — Your Business. Your Data. Your AI Growth Partner.",
   "workspaces": [
     "client",
     "server"
@@ -16,9 +16,12 @@
     "dev:client": "npm run dev -w client",
     "build": "npm run build -w server && npm run build -w client",
     "start": "npm run start -w server",
-    "typecheck": "npm run typecheck -w server && npm run typecheck -w client"
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "devDependencies": {
-    "concurrently": "^10.0.7"
+    "concurrently": "^10.0.7",
+    "vitest": "^5.1.2"
   }
 }

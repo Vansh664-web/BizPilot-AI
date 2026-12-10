@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { CheckCircle2, Download, Eye, Package, Plus, Share2, Trash2, TrendingUp } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, Package, Plus, Share2, Trash2, TrendingUp } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -134,6 +134,16 @@ export function TransactionsPage() {
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<TransactionDetail | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [page, setPage] = useState(0);
+
+  // 200 records render as 25 rows at a time: the page stays light on low-end phones.
+  const PAGE_SIZE = 25;
+  const pageCount = Math.max(1, Math.ceil(data.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const paged = useMemo(
+    () => data.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
+    [data, safePage],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -192,7 +202,10 @@ export function TransactionsPage() {
             <button
               key={t.key}
               type="button"
-              onClick={() => setTab(t.key)}
+              onClick={() => {
+                setTab(t.key);
+                setPage(0);
+              }}
               className={cn(
                 'flex flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                 tab === t.key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
@@ -212,11 +225,15 @@ export function TransactionsPage() {
             {tab === 'all' ? 'All Transactions' : tab === 'sale' ? 'Sales Invoices' : 'Purchase Orders'}
           </CardTitle>
           <span className="text-[12px] text-muted-foreground">
-            {loading ? 'Loading…' : `${data.length} records`}
+            {loading
+              ? 'Loading…'
+              : data.length === 0
+                ? '0 records'
+                : `${safePage * PAGE_SIZE + 1}–${Math.min(data.length, (safePage + 1) * PAGE_SIZE)} of ${data.length}`}
           </span>
         </CardHeader>
         <CardContent>
-          <Table>
+          <Table stickyFirstColumn>
             <TableHeader>
               <TableRow>
                 <TableHead>#</TableHead>
@@ -236,7 +253,7 @@ export function TransactionsPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!loading && data.map((t) => (
+              {!loading && paged.map((t) => (
                 <TableRow key={t.id} className="hover:bg-muted/40">
                   <TableCell className="font-mono text-[11px] text-muted-foreground">{t.id.slice(-4)}</TableCell>
                   <TableCell>
@@ -270,6 +287,23 @@ export function TransactionsPage() {
               ))}
             </TableBody>
           </Table>
+          {!loading && data.length > PAGE_SIZE && (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+              <p className="text-[11px] text-muted-foreground">
+                Page {safePage + 1} of {pageCount}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <Button variant="outline" size="sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+                  <ChevronLeft className="size-3.5" />
+                  Prev
+                </Button>
+                <Button variant="outline" size="sm" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>
+                  Next
+                  <ChevronRight className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
           {!loading && data.length === 0 && (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
               <div className="grid size-10 place-items-center rounded-xl border border-border bg-muted/30">

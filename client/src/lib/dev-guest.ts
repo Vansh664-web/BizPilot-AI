@@ -229,6 +229,13 @@ function isoDaysAhead(days: number): string {
   return isoDaysAgo(-days);
 }
 
+/** ISO date for a given day of a calendar month, N months before this one. */
+function isoMonthDay(monthsAgo: number, day: number): string {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - monthsAgo, day);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const PRODUCT_SEED = [
   ['Premium Basmati Rice 5kg', 'RICE-5KG', 'Grains & Pulses', 420, 560, 5, 140, 155],
   ['Toor Dal 1kg', 'DAL-TOOR', 'Grains & Pulses', 148, 195, 5, 220, 235],
@@ -353,78 +360,159 @@ function makeStore(): Store {
 
   const docs: Doc[] = [];
   const movements: Movement[] = [];
-  for (let i = 0; i < 72; i += 1) {
-    const type: Doc['type'] = i % 4 === 0 ? 'purchase' : 'sale';
-    const pool = contacts.filter((c) => c.type === (type === 'sale' ? 'customer' : 'supplier'));
-    const contact = pool[i % pool.length];
-    const product = products[(i * 5 + 3) % products.length];
-    const q = 1 + (i % 5);
-    const rate = type === 'sale' ? product.selling_price + (i % 4) * 5 : product.purchase_price + (i % 3) * 4;
-    const gstRate = product.gst_rate;
-    const taxable = round2(q * rate);
-    const tax = round2((taxable * gstRate) / 100);
-    const total = round2(taxable + tax + (type === 'purchase' ? 120 : 0));
-    const isDemoChurn = type === 'sale' && DEMO_CHURN_CUSTOMERS.has(contact.id);
-    const dueDays = isDemoChurn ? -33 : 15;
-    const date = isDemoChurn
-      ? isoDaysAgo(65 + (i % 3) * 5)
-      : i < 3 ? isoDaysAgo(0) : isoDaysAgo((i * 3) % 90);
-    const dueDate = dueDays >= 0 ? isoDaysAhead(dueDays) : isoDaysAgo(-dueDays);
-    const paidRatio = isDemoChurn ? 0 : i % 6 === 0 ? 1 : i % 6 === 1 || i % 6 === 2 ? 0.4 : 0;
-    const amountPaid = round2(total * paidRatio);
+  const salesContacts = contacts.filter(
+    (c) => c.type === 'customer' && !DEMO_CHURN_CUSTOMERS.has(c.id),
+  );
+  const suppliers = contacts.filter((c) => c.type === 'supplier');
+  let docSeq = 0;
+
+  const pushDoc = (args: {
+    type: Doc['type'];
+    dayAgo: number;
+    contact: Contact;
+    lines: Array<{ product: Product; qty: number; rate: number }>;
+    dueInDays: number;
+    paidRatio: number;
+  }) => {
+    const taxableTotal = round2(
+      args.lines.reduce((sum, l) => sum + l.qty * l.rate, 0),
+    );
+    const taxTotal = round2(
+      args.lines.reduce(
+        (sum, l) => sum + (l.qty * l.rate * l.product.gst_rate) / 100,
+        0,
+      ),
+    );
+    const total = round2(taxableTotal + taxTotal);
+    const amountPaid = round2(total * args.paidRatio);
     const balance = round2(total - amountPaid);
-    const status = balance <= 0.01 ? 'paid' : amountPaid > 0 ? 'partial' : 'sent';
+    const date = isoDaysAgo(args.dayAgo);
+    docSeq += 1;
     docs.push({
-      id: `doc-${String(i + 1).padStart(4, '0')}`,
-      type,
-      invoice_number: `${type === 'sale' ? 'INV' : 'PUR'}/2026-27/${String(i + 1).padStart(4, '0')}`,
-      contact_id: contact.id,
-      contact_name: contact.name,
+      id: `doc-${String(docSeq).padStart(4, '0')}`,
+      type: args.type,
+      invoice_number: `${args.type === 'sale' ? 'INV' : 'PUR'}/2026-27/${String(docSeq).padStart(4, '0')}`,
+      contact_id: args.contact.id,
+      contact_name: args.contact.name,
       date,
-      due_date: dueDate,
-      status,
-      taxable_total: taxable,
-      tax_total: tax,
+      due_date: isoDaysAhead(args.dueInDays),
+      status: balance <= 0.01 ? 'paid' : amountPaid > 0 ? 'partial' : 'sent',
+      taxable_total: taxableTotal,
+      tax_total: taxTotal,
       total,
       amount_paid: amountPaid,
       balance,
       notes: null,
       created_at: `${date}T10:00:00.000Z`,
-      items: [{
-        id: `item-${i + 1}`,
-        product_id: product.id,
-        product_name: product.name,
-        qty: q,
-        rate,
-        taxable_value: taxable,
-        line_total: total,
-        unit_cost: product.avg_cost,
-        gst_rate: gstRate,
-      }],
+      items: args.lines.map((l, idx) => ({
+        id: `item-${docSeq}-${idx + 1}`,
+        product_id: l.product.id,
+        product_name: l.product.name,
+        qty: l.qty,
+        rate: l.rate,
+        taxable_value: round2(l.qty * l.rate),
+        line_total: round2(l.qty * l.rate * (1 + l.product.gst_rate / 100)),
+        unit_cost: l.product.avg_cost,
+        gst_rate: l.product.gst_rate,
+      })),
     });
-    if (type === 'sale') product.current_stock = round2(product.current_stock - q);
-    else product.current_stock = round2(product.current_stock + q);
-    movements.push({
-      id: `mv-${i + 1}`,
-      product_id: product.id,
-      type,
-      qty: type === 'sale' ? -q : q,
-      unit_cost: product.avg_cost,
-      note: `From ${type === 'sale' ? 'invoice' : 'bill'} ${i + 1}`,
-      created_at: `${date}T10:00:00.000Z`,
-    });
+    for (const l of args.lines) {
+      movements.push({
+        id: `mv-${movements.length + 1}`,
+        product_id: l.product.id,
+        type: args.type,
+        qty: args.type === 'sale' ? -l.qty : l.qty,
+        unit_cost: l.product.avg_cost,
+        note: `From ${args.type === 'sale' ? 'invoice' : 'bill'} ${docSeq}`,
+        created_at: `${date}T10:00:00.000Z`,
+      });
+    }
+  };
+
+  // 180 days of wholesale activity: 2 invoices/day plus a restock every third
+  // day. The old seed sold ~₹180 per invoice against ₹86k of expenses, which
+  // made the demo dashboard show a −1400% net margin. Quantities here are
+  // wholesale-sized so a month of sales comfortably clears operating costs.
+  for (let day = 179; day >= 0; day -= 1) {
+    if (day % 3 === 0) {
+      const supplier = suppliers[(day / 3) % suppliers.length];
+      const lines = Array.from({ length: 1 + (day % 2) }, (_, m) => {
+        const product = products[(day + m * 7) % products.length];
+        return {
+          product,
+          qty: 40 + ((day * 3 + m * 17) % 80),
+          rate: product.purchase_price,
+        };
+      });
+      pushDoc({
+        type: 'purchase',
+        dayAgo: day,
+        contact: supplier,
+        lines,
+        dueInDays: 20,
+        paidRatio: 1,
+      });
+    }
+    for (let k = 0; k < 2; k += 1) {
+      const contact = salesContacts[(day * 3 + k) % salesContacts.length];
+      const nItems = 2 + ((day + k) % 2);
+      const lines = Array.from({ length: nItems }, (_, m) => {
+        const product = products[(day * 5 + k * 7 + m * 3) % products.length];
+        return {
+          product,
+          qty: 10 + ((day * 3 + k * 11 + m * 17) % 31),
+          rate: product.selling_price + ((day + k + m) % 4) * 5,
+        };
+      });
+      // Most old invoices are settled; only recent ones can still be open, so
+      // the demo does not show six months of unpaid bills piling up.
+      const paidRatio =
+        day > 24 ? 1 : (day + k) % 5 === 0 ? 0 : (day + k) % 5 === 1 ? 0.4 : 1;
+      pushDoc({ type: 'sale', dayAgo: day, contact, lines, dueInDays: 15, paidRatio });
+    }
   }
 
-  const expenses: Expense[] = EXPENSE_SEED.map(([category, amount, days, note], i) => ({
-    id: `exp-${String(i + 1).padStart(3, '0')}`,
-    category,
-    amount,
-    vendor: note,
-    expense_date: isoDaysAgo(days),
-    payment_mode: 'bank',
-    notes: note,
-    created_at: `${isoDaysAgo(days)}T09:00:00.000Z`,
-  }));
+  // Keep three customers deliberately in arrears so receivables aging has
+  // something real to show. Their invoices sit outside the 30-day KPI window.
+  [...DEMO_CHURN_CUSTOMERS]
+    .map((id) => contacts.find((c) => c.id === id))
+    .filter((c): c is Contact => Boolean(c))
+    .forEach((contact, idx) => {
+      const product = products[(idx * 4 + 2) % products.length];
+      pushDoc({
+        type: 'sale',
+        dayAgo: 65 + idx * 5,
+        contact,
+        lines: [{ product, qty: 30 + idx * 8, rate: product.selling_price }],
+        dueInDays: -33,
+        paidRatio: 0,
+      });
+    });
+
+  // Expenses exist for every one of the six months shown on the trend chart,
+  // not just the current one. Without this the profit line ignored overheads
+  // in the past and looked impossibly healthy.
+  const expenses: Expense[] = [];
+  for (let monthsAgo = 5; monthsAgo >= 0; monthsAgo -= 1) {
+    EXPENSE_SEED.forEach(([category, amount, daysAgo, note], i) => {
+      const drift = 1 + (((monthsAgo * 7 + i * 3) % 9) - 4) / 100;
+      const day =
+        monthsAgo === 0
+          ? 1 + Math.min(new Date().getDate() - 1, Math.round((i * new Date().getDate()) / EXPENSE_SEED.length))
+          : [2, 5, 8, 11, 14, 17, 20, 23][i] ?? daysAgo;
+      const expenseDate = isoMonthDay(monthsAgo, day);
+      expenses.push({
+        id: `exp-${monthsAgo}-${i}`,
+        category,
+        amount: round2(amount * drift),
+        vendor: note,
+        expense_date: expenseDate,
+        payment_mode: 'bank',
+        notes: note,
+        created_at: `${expenseDate}T09:00:00.000Z`,
+      });
+    });
+  }
 
   return { products, contacts, docs, expenses, movements, chat: [], operations: [], seq: 1000 };
 }

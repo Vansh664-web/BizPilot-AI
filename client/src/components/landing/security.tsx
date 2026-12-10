@@ -25,7 +25,7 @@ export function SecuritySection() {
     <section className="px-6 py-20 lg:py-28">
       <div className="mx-auto max-w-7xl">
         <div className="mx-auto mb-12 max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary-2">Security</p>
+          <p className="text-eyebrow">Security</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Built with care for your business data</h2>
           <p className="mt-4 text-lg text-muted-foreground">
             We take security and privacy seriously so you can focus on running your business.

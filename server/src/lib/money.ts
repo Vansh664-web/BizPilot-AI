@@ -3,8 +3,10 @@
  * Amounts are rounded to paise (2dp) except document totals, which round to the rupee.
  */
 
-export const round2 = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100;
+export const round2 = (value: number): number => {
+  const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
 
 export const round4 = (value: number): number =>
   Math.round((value + Number.EPSILON) * 10000) / 10000;

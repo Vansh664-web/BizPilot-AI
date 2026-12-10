@@ -413,8 +413,91 @@ export function InventoryPage() {
 
       {/* Table */}
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
+        {/* Mobile: one card per product instead of a 900px-wide table */}
+        <div className="divide-y divide-border/70 sm:hidden">
+          {loading ? (
+            <div className="space-y-2 p-3">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <Skeleton key={`m-skeleton-${i}`} className="h-28 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="px-4 py-10 text-center text-muted-foreground">
+              <Package className="mx-auto size-6 text-muted-foreground/50" />
+              <p className="mt-2 text-sm font-medium">
+                {products.length === 0 ? 'Your catalogue is empty' : 'No products match these filters'}
+              </p>
+              <p className="mt-1 text-xs">
+                {products.length === 0 ? 'Add your first product to start tracking stock.' : 'Try a different search or clear the filters.'}
+              </p>
+              {products.length === 0 && (
+                <Button size="sm" className="mt-3" onClick={() => { setEditingProduct(null); setProductModalOpen(true); }}>
+                  <Plus className="size-3.5" />
+                  Add product
+                </Button>
+              )}
+            </div>
+          ) : (
+            paged.map((p) => {
+              const stock = Number(p.current_stock ?? 0);
+              const pc = Number(p.purchase_price ?? 0);
+              const sp = Number(p.selling_price ?? 0);
+              const margin = sp - pc;
+              const marginPct = pc > 0 ? (margin / pc) * 100 : 0;
+              const st = stockStatus(stock, Number(p.min_stock_alert ?? 0));
+              return (
+                <div key={`m-${p.id}`} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{p.name}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {p.sku || 'No SKU'} · {p.category || 'Uncategorised'}
+                      </p>
+                    </div>
+                    {st === 'in_stock' && <Badge variant="success">In Stock</Badge>}
+                    {st === 'low_stock' && <Badge variant="danger">Low Stock</Badge>}
+                    {st === 'out_of_stock' && <Badge variant="danger">Out of Stock</Badge>}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-surface-1 p-2.5 text-center">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Purchase</p>
+                      <p className="num text-[12px] font-semibold">{inr(pc)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Selling</p>
+                      <p className="num text-[12px] font-semibold">{inr(sp)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Margin</p>
+                      <p className={`num text-[12px] font-semibold ${margin >= 0 ? 'text-success' : 'text-destructive'}`}>
+                        {pct(marginPct, 1)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[12px] text-muted-foreground">
+                      Stock: <span className="num font-medium text-foreground">{qty(stock, 3)} {p.unit}</span>
+                    </p>
+                    <div className="flex gap-1.5">
+                      <Button size="sm" variant="outline" onClick={() => { setEditingProduct(p); setProductModalOpen(true); }}>
+                        Edit
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => { setAdjustProduct(p); setAdjustOpen(true); }}>
+                        Adjust
+                      </Button>
+                      <Button size="sm" variant="ghost" aria-label="View stock movements" onClick={() => void openMovements(p)}>
+                        <History className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto sm:block">
+          <Table stickyFirstColumn>
             <TableHeader>
               <TableRow>
                 <TableHead>Product</TableHead>

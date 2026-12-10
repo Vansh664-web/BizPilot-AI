@@ -223,7 +223,7 @@ export function SettingsPage() {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Theme</p>
             <div className="mt-3 rounded-xl border border-primary/30 bg-primary/5 p-2 ring-2 ring-primary/15">
-              <span className="block h-14 w-full overflow-hidden rounded-lg border border-border bg-[#0a0a0c] p-2">
+              <span className="block h-14 w-full overflow-hidden rounded-lg border border-border bg-background p-2">
                 <span className="block h-2 w-10 rounded-full bg-primary" />
                 <span className="mt-1.5 block h-1.5 w-16 rounded-full bg-accent-rose/60" />
                 <span className="mt-1 block h-1.5 w-12 rounded-full bg-white/10" />

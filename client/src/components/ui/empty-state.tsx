@@ -12,8 +12,8 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
   return (
-    <div className={cn('flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/70 bg-muted/10 px-6 py-12 text-center animate-fade-slide-up', className)}>
-      <div className="mb-4 grid size-16 place-items-center rounded-2xl bg-primary/10 text-primary-2 ring-1 ring-primary/15">
+    <div className={cn('flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/10 px-6 py-12 text-center animate-fade-slide-up', className)}>
+      <div className="mb-4 grid size-14 place-items-center rounded-lg bg-primary/10 text-primary-2 ring-1 ring-primary/15">
         {icon ?? <PackageOpen className="size-7" />}
       </div>
       <h3 className="font-heading text-base font-semibold">{title}</h3>

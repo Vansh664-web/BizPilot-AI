@@ -26,7 +26,7 @@ export function LandingFooter() {
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-2">
             <Link to="/" className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight">
-              <div className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/25">
+              <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm shadow-primary/25">
                 <span className="text-[10px] font-extrabold tracking-tight">BP</span>
               </div>
               <span>BizPilot AI</span>

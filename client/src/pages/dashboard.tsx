@@ -33,10 +33,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
+import { PulseStrip } from '@/components/dashboard/pulse-strip';
 import { DashboardAiOperatorCard } from '@/components/operator/ai-operator';
 import { PageHeader } from '@/components/layout/page-header';
 import { AreaSparkline } from '@/components/dashboard/sparkline';
 import { useAuth } from '@/hooks/use-auth';
+import { useAnimatedNumber } from '@/hooks/use-animated-number';
 import { apiFetch } from '@/lib/api';
 import { inr, inrCompact, pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -82,6 +84,7 @@ interface KpiCard {
   icon: LucideIcon;
   color: string;
   bg: string;
+  line: string;
   trend: number | null;
   sub?: string;
   series?: number[];
@@ -118,6 +121,27 @@ export function DashboardPage() {
   const categories = data?.categories ?? [];
   const categoryTotal = categories.reduce((sum, c) => sum + c.revenue, 0);
 
+  // The current calendar month is partial. Sparklines use completed months only,
+  // and the trend chart marks the partial point with an asterisk so a month-to-date
+  // dip never reads as a collapse.
+  const currentMonthKey = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+  const completedMonths = useMemo(
+    () => monthly.filter((m) => m.month !== currentMonthKey),
+    [monthly, currentMonthKey],
+  );
+  const sparkMonths = completedMonths.length > 1 ? completedMonths : monthly;
+  const monthlyChart = useMemo(
+    () =>
+      monthly.map((m) => ({
+        ...m,
+        monthShort: m.month === currentMonthKey ? `${m.month.slice(5)}*` : m.month.slice(5),
+      })),
+    [monthly, currentMonthKey],
+  );
+
   const kpiCards = useMemo<KpiCard[]>(() => {
     const pending = kpis?.pendingReceivables ?? kpis?.totalReceivables ?? 0;
     const totalReceivables = kpis?.totalReceivables ?? 0;
@@ -134,8 +158,9 @@ export function DashboardPage() {
         icon: IndianRupee,
         color: 'text-primary-2',
         bg: 'from-primary/20 to-primary/5',
+        line: 'from-primary via-primary-2 to-transparent',
         trend: data?.trends?.revenue ?? null,
-        series: monthly.map((m) => m.revenue),
+        series: sparkMonths.map((m) => m.revenue),
         sparkColor: 'var(--color-chart-1)',
       },
       {
@@ -144,10 +169,11 @@ export function DashboardPage() {
         icon: TrendingUp,
         color: (kpis?.netProfit ?? 0) >= 0 ? 'text-success' : 'text-destructive',
         bg: (kpis?.netProfit ?? 0) >= 0 ? 'from-success/20 to-success/5' : 'from-destructive/20 to-destructive/5',
+        line: (kpis?.netProfit ?? 0) >= 0 ? 'from-success via-success/40 to-transparent' : 'from-destructive via-destructive/40 to-transparent',
         trend: data?.trends?.netProfit ?? null,
         sub: `${pct(kpis?.marginPct ?? 0, 2)} net margin`,
-        series: monthly.map((m) => m.netProfit),
-        sparkColor: 'var(--color-chart-3)',
+        series: sparkMonths.map((m) => m.netProfit),
+        sparkColor: 'var(--color-chart-2)',
       },
       {
         label: 'Expenses',
@@ -155,8 +181,9 @@ export function DashboardPage() {
         icon: Wallet,
         color: 'text-warning',
         bg: 'from-warning/20 to-warning/5',
+        line: 'from-warning via-warning/40 to-transparent',
         trend: data?.trends?.expenses ?? null,
-        series: monthly.map((m) => m.expenses),
+        series: sparkMonths.map((m) => m.expenses),
         sparkColor: 'var(--color-chart-4)',
       },
       {
@@ -165,12 +192,13 @@ export function DashboardPage() {
         icon: CreditCard,
         color: kpis?.overdueOutstanding ? 'text-destructive' : 'text-info',
         bg: kpis?.overdueOutstanding ? 'from-destructive/20 to-destructive/5' : 'from-info/20 to-info/5',
+        line: kpis?.overdueOutstanding ? 'from-destructive via-destructive/40 to-transparent' : 'from-info via-info/40 to-transparent',
         trend: null,
         sub: kpis?.overdueOutstanding ? `${inrCompact(kpis.overdueOutstanding)} overdue` : 'Awaiting collection',
         progress: collectedPct,
       },
     ];
-  }, [kpis, data?.trends, data?.cashFlow, monthly]);
+  }, [kpis, data?.trends, data?.cashFlow, sparkMonths]);
 
   const fullName = (
     (session?.user?.user_metadata?.full_name as string | undefined) ||
@@ -200,16 +228,29 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="relative isolate flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-10 -z-10 h-44 overflow-hidden">
+          <div className="animate-aurora absolute -left-16 top-0 size-72 rounded-full bg-primary/20 blur-3xl" />
+          <div className="animate-aurora absolute right-0 top-2 size-64 rounded-full bg-accent-rose/15 blur-3xl" style={{ animationDelay: '-7s' }} />
+        </div>
         <div className="min-w-0">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-primary-2">
-            {new Date().toLocaleDateString('en-IN', {
-              weekday: 'long',
-              day: '2-digit',
-              month: 'long',
-              year: 'numeric',
-            })}
-          </p>
+          <div className="flex items-center gap-2.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-primary-2">
+              {new Date().toLocaleDateString('en-IN', {
+                weekday: 'long',
+                day: '2-digit',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </p>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-success">
+              <span className="relative flex size-1.5">
+                <span className="animate-live-dot absolute inline-flex size-full rounded-full bg-success" />
+                <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+              </span>
+              Live
+            </span>
+          </div>
           <h1 className="mt-1.5 font-heading text-[26px] font-bold tracking-tight sm:text-[32px]">
             {greeting}, <span className="gradient-text">{firstName}</span>{' '}
             <span className="inline-block animate-float">👋</span>
@@ -236,25 +277,36 @@ export function DashboardPage() {
         </div>
       </div>
 
+      <PulseStrip
+        healthScore={data?.health?.score}
+        overdue={Number(kpis?.overdueOutstanding ?? 0)}
+        lowStock={data?.alerts?.lowStock?.length ?? 0}
+        collectedPct={data?.cashFlow?.paidPct}
+      />
+
       <div className={cn('grid gap-6', copilotOpen && 'xl:grid-cols-[1fr_360px]')}>
         <div className="space-y-6 min-w-0">
           {/* KPI row */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             {kpiCards.map((card, i) => (
-              <Card key={card.label} className={cn('hover-lift group overflow-hidden animate-fade-slide-up', `stagger-${i + 1}`)}>
+              <Card key={card.label} className={cn('hover-lift group relative overflow-hidden animate-fade-slide-up', `stagger-${i + 1}`)}>
+                <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r', card.line)} />
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between gap-3">
                     <p className="text-[12px] font-medium text-muted-foreground">{card.label}</p>
-                    <div className={cn('grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br transition-transform duration-200 group-hover:scale-105', card.bg)}>
+                    <div className={cn('grid size-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br transition-transform duration-200 group-hover:-rotate-3 group-hover:scale-110', card.bg)}>
                       <card.icon className={cn('size-[18px]', card.color)} />
                     </div>
                   </div>
-                  <p className={cn('mt-1 font-heading text-[26px] font-bold leading-tight tracking-tight num', card.color)}>
+                  <p
+                    className={cn('mt-1 font-heading text-[24px] font-bold leading-tight tracking-tight num sm:text-[28px]', card.color)}
+                    title={inr(card.value)}
+                  >
                     <AnimatedINR value={card.value} compact />
                   </p>
                   <div className="mt-1 flex items-center gap-2 text-[11px]">
                     {typeof card.trend === 'number' && (
-                      <span className={cn('inline-flex items-center gap-0.5 font-semibold', card.trend >= 0 ? 'text-success' : 'text-destructive')}>
+                      <span className={cn('inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold', card.trend >= 0 ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive')}>
                         {card.trend >= 0 ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
                         {Math.abs(card.trend).toFixed(1)}%
                       </span>
@@ -286,41 +338,51 @@ export function DashboardPage() {
 
           {/* Charts row */}
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="hover-lift lg:col-span-2 animate-fade-slide-up stagger-2">
+            <Card className="hover-lift min-w-0 overflow-hidden lg:col-span-2 animate-fade-slide-up stagger-2">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between gap-3 text-[15px]">
                   <span>Sales Trend</span>
-                  <span className="text-[11px] font-normal text-muted-foreground">Revenue vs Expenses vs Profit</span>
+                  <span className="hidden items-center gap-3 text-[10.5px] font-normal text-muted-foreground sm:flex">
+                    <LegendDot color="var(--color-chart-1)" label="Revenue" />
+                    <LegendDot color="var(--color-chart-2)" label="Profit" />
+                    <LegendDot color="var(--color-chart-4)" label="Expenses" />
+                    <span className="text-muted-foreground/70">* MTD</span>
+                  </span>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="h-[320px] pt-2">
-                {monthly.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={monthly} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="var(--color-chart-1)" stopOpacity={0.35} />
-                          <stop offset="100%" stopColor="var(--color-chart-1)" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="var(--color-chart-3)" stopOpacity={0.25} />
-                          <stop offset="100%" stopColor="var(--color-chart-3)" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} tickFormatter={(v) => String(v).slice(5)} />
-                      <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} tickFormatter={(v) => inrCompact(v)} width={60} />
-                      <Tooltip content={<ChartTooltip />} />
-                      <Area type="monotone" dataKey="revenue" name="Revenue" stroke="var(--color-chart-1)" strokeWidth={2.5} fill="url(#revGrad)" />
-                      <Area type="monotone" dataKey="netProfit" name="Net Profit" stroke="var(--color-chart-3)" strokeWidth={2} fill="url(#profitGrad)" />
-                      <Area type="monotone" dataKey="expenses" name="Expenses" stroke="var(--color-chart-4)" strokeWidth={1.5} fill="transparent" strokeDasharray="4 4" />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                ) : <EmptyChart label="No trend data yet" />}
+              <CardContent className="min-w-0 pt-2">
+                <div className="h-[300px] min-w-0">
+                  {monthly.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={monthlyChart} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--color-chart-1)" stopOpacity={0.35} />
+                            <stop offset="100%" stopColor="var(--color-chart-1)" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--color-chart-2)" stopOpacity={0.25} />
+                            <stop offset="100%" stopColor="var(--color-chart-2)" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                        <XAxis dataKey="monthShort" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} tickFormatter={(v) => inrCompact(v)} width={60} />
+                        <Tooltip content={<ChartTooltip />} />
+                        <Area type="monotone" dataKey="revenue" name="Revenue" stroke="var(--color-chart-1)" strokeWidth={2.5} fill="url(#revGrad)" animationDuration={700} animationEasing="ease-out" />
+                        <Area type="monotone" dataKey="netProfit" name="Net Profit" stroke="var(--color-chart-2)" strokeWidth={2} fill="url(#profitGrad)" animationDuration={700} animationEasing="ease-out" />
+                        <Area type="monotone" dataKey="expenses" name="Expenses" stroke="var(--color-chart-4)" strokeWidth={1.5} fill="transparent" strokeDasharray="4 4" animationDuration={700} animationEasing="ease-out" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  ) : <EmptyChart label="No trend data yet" />}
+                </div>
+                {monthly.some((m) => m.month === currentMonthKey) ? (
+                  <p className="mt-1 text-[10px] text-muted-foreground">* Current month is month-to-date.</p>
+                ) : null}
               </CardContent>
             </Card>
 
-            <Card className="hover-lift flex flex-col animate-fade-slide-up stagger-3">
+            <Card className="hover-lift flex min-w-0 flex-col lg:col-span-1 animate-fade-slide-up stagger-3">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between gap-2 text-[15px]">
                   <span>Revenue by Category</span>
@@ -344,7 +406,8 @@ export function DashboardPage() {
                             paddingAngle={3}
                             cornerRadius={6}
                             stroke="none"
-                            isAnimationActive={false}
+                            animationDuration={700}
+                            animationEasing="ease-out"
                           >
                             {categories.map((_, i) => (
                               <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
@@ -357,14 +420,24 @@ export function DashboardPage() {
                         <span className="font-heading text-[17px] font-bold num">{inrCompact(categoryTotal)}</span>
                       </div>
                     </div>
-                    <div className="mt-2 space-y-2">
-                      {categories.slice(0, 4).map((c, i) => (
-                        <div key={c.name} className="flex items-center gap-2 text-[11.5px]">
-                          <span className="size-2 shrink-0 rounded-full" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
-                          <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.name}</span>
-                          <span className="shrink-0 font-semibold num">{inrCompact(c.revenue)}</span>
-                        </div>
-                      ))}
+                    <div className="mt-2 space-y-1">
+                      {categories.slice(0, 4).map((c, i) => {
+                        const share = categoryTotal > 0 ? (c.revenue / categoryTotal) * 100 : 0;
+                        return (
+                          <div
+                            key={c.name}
+                            className={cn(
+                              'animate-row -mx-1 flex items-center gap-2 rounded-md px-1 py-1 text-[11.5px] transition-colors hover:bg-surface-hover',
+                              `stagger-${i + 1}`,
+                            )}
+                          >
+                            <span className="size-2 shrink-0 rounded-full" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.name}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground">{share.toFixed(0)}%</span>
+                            <span className="w-14 shrink-0 text-right font-semibold num">{inrCompact(c.revenue)}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </>
                 ) : (
@@ -378,32 +451,45 @@ export function DashboardPage() {
 
           {/* Products + AI insights */}
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="hover-lift lg:col-span-2 animate-fade-slide-up stagger-2">
+            <Card className="hover-lift min-w-0 overflow-hidden lg:col-span-2 animate-fade-slide-up stagger-2">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between gap-2 text-[15px]">
                   <span>Top Products</span>
                   <span className="text-[11px] font-normal text-muted-foreground">By revenue</span>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="h-[320px] pt-2">
+              <CardContent className="h-[320px] min-w-0 pt-2">
                 {(data?.bestSelling?.length ?? 0) > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={(data?.bestSelling ?? []).slice(0, 5)} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
-                      <XAxis type="number" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} tickFormatter={(v) => inrCompact(v)} />
-                      <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} width={90} />
-                      <Tooltip content={<ChartTooltip />} />
-                      <Bar dataKey="revenue" name="Revenue" radius={[0, 8, 8, 0]} fill="var(--color-chart-1)">
-                        {(data?.bestSelling ?? []).slice(0, 5).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <div className="h-full w-full min-w-0 overflow-hidden">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={(data?.bestSelling ?? []).slice(0, 5)} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
+                        <XAxis type="number" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} tickFormatter={(v) => inrCompact(v)} />
+                        <YAxis
+                          type="category"
+                          dataKey="name"
+                          tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                          axisLine={false}
+                          tickLine={false}
+                          width={86}
+                          tickFormatter={(v) => {
+                            const label = String(v);
+                            return label.length > 17 ? `${label.slice(0, 16)}…` : label;
+                          }}
+                        />
+                        <Tooltip content={<ChartTooltip />} />
+                        <Bar dataKey="revenue" name="Revenue" radius={[0, 8, 8, 0]} fill="var(--color-chart-1)" animationDuration={700} animationEasing="ease-out">
+                          {(data?.bestSelling ?? []).slice(0, 5).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 ) : <EmptyChart label="No sales data yet" />}
               </CardContent>
             </Card>
 
             <Card className="group relative flex h-full flex-col overflow-hidden border-accent-rose/25 animate-fade-slide-up stagger-3">
-              <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-accent-rose/15 blur-2xl transition-opacity duration-300 group-hover:opacity-150" />
+              <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-accent-rose/15 opacity-60 blur-2xl transition-opacity duration-300 group-hover:opacity-100" />
               <div className="pointer-events-none absolute -bottom-8 -left-8 size-24 rounded-full bg-primary/10 blur-2xl" />
               <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent-rose/60 to-transparent" />
               <CardHeader className="pb-3">
@@ -418,7 +504,7 @@ export function DashboardPage() {
               <CardContent className="flex flex-1 flex-col space-y-3">
                 {(data?.recommendations?.length ?? 0) > 0 ? (
                   data!.recommendations!.slice(0, 4).map((rec, i) => (
-                    <div key={i} className="flex gap-2.5 rounded-xl border border-accent-rose/15 bg-accent-rose-soft/60 p-3 text-[12.5px] leading-relaxed text-foreground/90 transition-colors hover:border-accent-rose/30 hover:bg-accent-rose-soft">
+                    <div key={i} className={cn('animate-row flex gap-2.5 rounded-xl border border-accent-rose/15 bg-accent-rose-soft/60 p-3 text-[12.5px] leading-relaxed text-foreground/90 transition-colors hover:border-accent-rose/30 hover:bg-accent-rose-soft', `stagger-${i + 1}`)}>
                       <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-accent-rose/20 text-[9px] font-bold text-accent-rose-hover">
                         {i + 1}
                       </span>
@@ -458,10 +544,18 @@ export function DashboardPage() {
               <CardContent className="space-y-2">
                 {(data?.alerts?.lowStock?.length ?? 0) > 0 ? (
                   data!.alerts!.lowStock.slice(0, 5).map((item, i) => (
-                    <div key={i} className="flex items-center justify-between rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2.5">
-                      <div className="min-w-0">
+                    <div key={i} className={cn('animate-row flex items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2.5 transition-colors hover:border-destructive/40', `stagger-${i + 1}`)}>
+                      <div className="min-w-0 flex-1">
                         <p className="truncate text-[12.5px] font-medium">{item.name}</p>
-                        <p className="text-[11px] text-muted-foreground">Min: {item.min}</p>
+                        <div className="mt-1 flex items-center gap-2">
+                          <div className="h-1 w-20 overflow-hidden rounded-full bg-destructive/15" aria-hidden="true">
+                            <div
+                              className="h-full rounded-full bg-destructive/70"
+                              style={{ width: `${item.min > 0 ? Math.min(100, Math.max(8, (item.stock / item.min) * 100)) : 8}%` }}
+                            />
+                          </div>
+                          <p className="text-[10.5px] text-muted-foreground">{item.stock} / min {item.min}</p>
+                        </div>
                       </div>
                       <Badge variant="danger" className="shrink-0">{item.stock} left</Badge>
                     </div>
@@ -480,9 +574,12 @@ export function DashboardPage() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {(data?.recentActivity?.length ?? 0) > 0 ? (
-                  data!.recentActivity!.slice(0, 5).map((tx) => (
-                    <div key={tx.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/60 px-3 py-2.5 transition-colors hover:bg-surface-hover">
-                      <div className="min-w-0">
+                  data!.recentActivity!.slice(0, 5).map((tx, i) => (
+                    <div key={tx.id} className={cn('animate-row flex items-center gap-3 rounded-xl border border-border/60 px-3 py-2.5 transition-colors hover:bg-surface-hover', `stagger-${i + 1}`)}>
+                      <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', tx.type === 'sale' ? 'bg-success/10 text-success' : 'bg-primary/10 text-primary-2')}>
+                        {tx.type === 'sale' ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
                         <p className="truncate text-[12.5px] font-medium">{tx.party || tx.reference}</p>
                         <p className="text-[11px] text-muted-foreground">{tx.reference} · {tx.date ? new Date(tx.date).toLocaleDateString('en-IN') : ''}</p>
                       </div>
@@ -518,23 +615,17 @@ export function DashboardPage() {
 }
 
 function AnimatedINR({ value, compact }: { value: number; compact?: boolean }) {
-  const [display, setDisplay] = useState(0);
-  useEffect(() => {
-    const target = Number(value) || 0;
-    const duration = 700;
-    const start = performance.now();
-    const from = 0;
-    let raf = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setDisplay(from + (target - from) * eased);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
+  const display = useAnimatedNumber(value);
   return <>{compact ? inrCompact(display) : inr(display)}</>;
+}
+
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="size-1.5 rounded-full" style={{ background: color }} />
+      {label}
+    </span>
+  );
 }
 
 function ChartTooltip({ active, payload, label }: any) {

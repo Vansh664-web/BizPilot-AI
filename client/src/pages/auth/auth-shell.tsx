@@ -67,7 +67,7 @@ export function AuthShell({
               className="absolute inset-0 opacity-[0.05]"
               style={{
                 backgroundImage:
-                  'linear-gradient(rgba(148,163,184,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.6) 1px, transparent 1px)',
+                  'linear-gradient(color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px)',
                 backgroundSize: '52px 52px',
                 maskImage: 'radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent 75%)',
               }}
@@ -87,10 +87,10 @@ export function AuthShell({
             </div>
 
             <div className="max-w-lg">
-              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-accent-rose/30 bg-accent-rose-soft px-3 py-1 text-[11px] font-semibold text-accent-rose-hover backdrop-blur">
+              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary-2 backdrop-blur">
                 <span className="relative flex size-1.5">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent-rose opacity-75" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-accent-rose" />
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary-2 opacity-75" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-primary-2" />
                 </span>
                 AI-native business OS
               </span>
@@ -117,7 +117,7 @@ export function AuthShell({
                   transition={{ duration: 0.45, delay: 0.1 + i * 0.08, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <div
-                    className={cn('glass-card noise rounded-2xl border-border/70 p-4', !reduceMotion && 'animate-float')}
+                    className={cn('glass-card noise rounded-xl border-border/70 p-4', !reduceMotion && 'animate-float')}
                     style={reduceMotion ? undefined : { animationDelay: `${i * 0.6}s` }}
                   >
                     <div className="flex items-center justify-between">
@@ -161,7 +161,7 @@ export function AuthShell({
               <Brand />
             </div>
 
-            <div className="relative overflow-hidden rounded-[26px] border border-border/70 bg-card/80 p-6 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_24px_64px_-24px_rgba(0,0,0,0.35)] backdrop-blur-2xl sm:p-8">
+            <div className="relative overflow-hidden rounded-[26px] border border-border/70 bg-card/80 p-6 shadow-[var(--elevation-4)] backdrop-blur-2xl sm:p-8">
               <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary-2/70 to-transparent" />
               <div className="pointer-events-none absolute -right-16 -top-16 size-40 rounded-full bg-accent-rose/10 blur-3xl" />
 

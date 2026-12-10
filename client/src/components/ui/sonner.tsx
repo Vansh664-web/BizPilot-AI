@@ -21,7 +21,7 @@ function Toaster({ ...props }: ToasterProps) {
         duration: 4000,
         classNames: {
           toast:
-            'group toast group-[.toaster]:bg-card/95 group-[.toaster]:backdrop-blur-xl group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-xl group-[.toaster]:rounded-2xl group-[.toaster]:border-l-4 group-[.toaster]:border-l-primary group-[.toaster]:overflow-hidden',
+            'group toast group-[.toaster]:bg-card/95 group-[.toaster]:backdrop-blur-xl group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-xl group-[.toaster]:rounded-xl group-[.toaster]:border-l-4 group-[.toaster]:border-l-primary group-[.toaster]:overflow-hidden',
           title: 'group-[.toaster]:text-sm group-[.toaster]:font-semibold',
           description: 'group-[.toaster]:text-xs group-[.toaster]:text-muted-foreground',
           actionButton:

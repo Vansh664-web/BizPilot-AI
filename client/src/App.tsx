@@ -26,7 +26,7 @@ const SettingsPage = lazy(() => import('@/pages/settings').then((m) => ({ defaul
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })));
 const NotFoundPage = lazy(() => import('@/pages/not-found').then((m) => ({ default: m.NotFoundPage })));
 const DemoPage = lazy(() => import('@/pages/demo').then((m) => ({ default: m.DemoPage })));
-const DesignTrialPage = lazy(() => import('@/pages/design-trial').then((m) => ({ default: m.DesignTrialPage })));
+const DesignSystemPage = lazy(() => import('@/pages/design-system').then((m) => ({ default: m.DesignSystemPage })));
 const PricingPage = lazy(() => import('@/pages/pricing').then((m) => ({ default: m.PricingPage })));
 const PrivacyPage = lazy(() => import('@/pages/legal/privacy').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('@/pages/legal/terms').then((m) => ({ default: m.TermsPage })));
@@ -109,7 +109,8 @@ export default function App() {
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/onboarding" element={<OnboardingPage />} />
             <Route path="/pricing" element={<PricingPage />} />
-            <Route path="/design-trial" element={<DesignTrialPage />} />
+            <Route path="/design-system" element={<DesignSystemPage />} />
+            <Route path="/design-trial" element={<Navigate to="/design-system" replace />} />
             <Route path="/dashboard" element={<DashboardAlias />} />
 
             <Route element={<AppShell />}>

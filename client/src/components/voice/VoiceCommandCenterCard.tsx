@@ -13,7 +13,7 @@ export function VoiceCommandCenterCard() {
   const mode = v.status === 'speaking' ? 'speaking' : listening ? 'listening' : 'idle';
 
   return (
-    <Card className="overflow-hidden border-accent-rose/25 bg-card text-foreground shadow-[0_0_40px_rgba(255,30,110,0.10)]">
+    <Card className="overflow-hidden border-accent-rose/25 bg-card text-foreground shadow-ai-soft">
       <CardHeader className="border-b border-border pb-3">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -31,7 +31,7 @@ export function VoiceCommandCenterCard() {
         </div>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
-        <div className={`rounded-xl border p-3 ${active ? 'border-accent-rose/50 shadow-[0_0_24px_rgba(255,30,110,0.18)]' : 'border-border'} bg-background/40`}>
+        <div className={`rounded-xl border p-3 ${active ? 'border-accent-rose/50 shadow-ai-ring' : 'border-border'} bg-background/40`}>
           <VoiceWaveform active={active} mode={mode} />
           <p className="mt-2 min-h-[20px] text-[12px] text-foreground/80">
             {v.interimTranscript

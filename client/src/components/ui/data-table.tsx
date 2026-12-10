@@ -20,7 +20,7 @@ interface DataTableProps<T> {
 /** Reusable data table wrapper with sticky header, zebra rows, and hover highlight. */
 export function DataTable<T>({ columns, rows, rowKey, empty, className }: DataTableProps<T>) {
   return (
-    <div className={cn('overflow-hidden rounded-2xl border border-border bg-card backdrop-blur-sm', className)}>
+    <div className={cn('overflow-hidden rounded-xl border border-border bg-card backdrop-blur-sm', className)}>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">

@@ -41,7 +41,7 @@ export function WhoItsForSection() {
     <section id="who-its-for" className="scroll-mt-24 py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-6">
         <div className="mx-auto mb-14 max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary-2">Built for Indian trade</p>
+          <p className="text-eyebrow">Built for Indian trade</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Who this is for</h2>
           <p className="mt-4 text-lg text-muted-foreground">
             BizPilot is built for businesses that sell, stock and move physical goods every day.

@@ -107,7 +107,7 @@ export function SetupDialog({
               </span>
               Browser keys — <code className="text-[11px] text-muted-foreground">client/.env</code>
             </p>
-            <pre className="overflow-x-auto rounded-lg border border-border bg-[#0a0a0c] p-3 text-[11px] leading-relaxed text-foreground">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 text-[11px] leading-relaxed text-foreground">
               <code>{`cp client/.env.example client/.env
 # Fill in every VITE_* value from your Supabase project.
 # VITE_API_URL is optional in development (Vite proxies /api).`}</code>
@@ -121,7 +121,7 @@ export function SetupDialog({
               </span>
               Server keys — <code className="text-[11px] text-muted-foreground">server/.env</code>
             </p>
-            <pre className="overflow-x-auto rounded-lg border border-border bg-[#0a0a0c] p-3 text-[11px] leading-relaxed text-foreground">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 text-[11px] leading-relaxed text-foreground">
               <code>{`cp server/.env.example server/.env
 # Fill in the Supabase, database and Gemini values.
 # The exact variable names are documented in README.md.

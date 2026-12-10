@@ -14,7 +14,7 @@ interface StatCardProps {
 
 export function StatCard({ label, value, sub, icon: Icon, colorClass = 'text-primary-2', bgClass = 'from-primary/20 to-primary/5', className }: StatCardProps) {
   return (
-    <Card className={cn('hover-lift overflow-hidden', className)}>
+    <Card interactive className={cn('overflow-hidden', className)}>
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -23,7 +23,7 @@ export function StatCard({ label, value, sub, icon: Icon, colorClass = 'text-pri
             {sub ? <div className="mt-1.5 text-[11px] text-muted-foreground">{sub}</div> : null}
           </div>
           {Icon ? (
-            <div className={cn('grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br', bgClass)}>
+            <div className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br', bgClass)}>
               <Icon className={cn('size-5', colorClass)} />
             </div>
           ) : null}

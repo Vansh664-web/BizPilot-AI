@@ -1,12 +1,19 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** Opt-in hover lift. Dense dashboards should stay still; KPI/feature cards lift. */
+  interactive?: boolean;
+}
+
+export function Card({ className, interactive = false, ...props }: CardProps) {
   return (
     <div
       data-slot="card"
       className={cn(
-        'rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.32),0_12px_32px_-12px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.03)] backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary-2/25 hover:shadow-[0_12px_40px_-12px_rgba(0,123,167,0.28),0_4px_12px_-4px_rgba(0,0,0,0.4)]',
+        'rounded-xl border border-border bg-card text-card-foreground shadow-[var(--elevation-2)] backdrop-blur-sm',
+        interactive &&
+          'transition-[transform,box-shadow,border-color] duration-[var(--duration-base)] ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-2/25 hover:shadow-[var(--elevation-3)]',
         className,
       )}
       {...props}

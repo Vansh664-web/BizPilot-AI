@@ -25,7 +25,7 @@ export function AreaSparkline({
           stroke={color}
           strokeWidth={2}
           fill={`url(#spark-${color.replace(/[^a-z]/gi, '')})`}
-          isAnimationActive={false}
+          animationDuration={700}
           dot={false}
         />
       </AreaChart>
@@ -46,7 +46,7 @@ export function BarSparkline({
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={points} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-        <Bar dataKey="value" fill={color} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+        <Bar dataKey="value" fill={color} radius={[3, 3, 0, 0]} animationDuration={700} animationEasing="ease-out" />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -29,6 +29,14 @@
   --surface-input: #1a1c23;
   --surface-hover: #1a1c23;
 
+  /* Surface ladder — use these instead of inventing new greys. */
+  --surface-1: #121318;
+  --surface-2: #1a1c23;
+  --surface-3: #23262f;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-strong: #343845;
+  --text-secondary: #cbd5e1;
+
   /* Cerulean Blue brand */
   --primary: #007ba7;
   --primary-2: #0099d1;
@@ -76,11 +84,14 @@
   --sidebar-hover: #1a1c23;
   --sidebar-active: rgba(0, 123, 167, 0.16);
 
-  --chart-1: #007ba7;
-  --chart-2: #0099d1;
-  --chart-3: #10b981;
-  --chart-4: #ff1e6e;
-  --chart-5: #64748b;
+  /* Categorical chart palette: hues ordered for adjacent-series contrast.
+     Rose is deliberately last so "bad" red is not the third data series. */
+  --chart-1: #0099d1;
+  --chart-2: #10b981;
+  --chart-3: #8b5cf6;
+  --chart-4: #f59e0b;
+  --chart-5: #ff1e6e;
+  --chart-6: #64748b;
 
   --shadow-color: 0 0% 0%;
   --glass-bg: rgba(18, 19, 24, 0.76);
@@ -88,6 +99,45 @@
   --elevated: #1a1c23;
   --brand-gradient: linear-gradient(135deg, #007ba7 0%, #005f80 100%);
   --text-gradient: linear-gradient(120deg, #0099d1 0%, #ff1e6e 100%);
+
+  /* Elevation ladder */
+  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --elevation-2: 0 4px 12px -2px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --elevation-3: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --elevation-4: 0 24px 60px -20px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  /* Motion ladder — every transition should use one of these. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+}
+
+/* Accent themes. Only the brand/action colours move; status colours
+   (success, warning, destructive) keep their meaning in every theme. */
+:root[data-accent='emerald'] {
+  --primary: #047857;
+  --primary-2: #10b981;
+  --primary-hover: #10b981;
+  --ring: rgba(16, 185, 129, 0.65);
+  --sidebar-active: rgba(16, 185, 129, 0.16);
+  --secondary: rgba(16, 185, 129, 0.12);
+  --secondary-foreground: #a7f3d0;
+  --accent: rgba(16, 185, 129, 0.14);
+  --accent-foreground: #6ee7b7;
+}
+
+:root[data-accent='violet'] {
+  --primary: #6d28d9;
+  --primary-2: #8b5cf6;
+  --primary-hover: #8b5cf6;
+  --ring: rgba(139, 92, 246, 0.65);
+  --sidebar-active: rgba(139, 92, 246, 0.16);
+  --secondary: rgba(139, 92, 246, 0.12);
+  --secondary-foreground: #ddd6fe;
+  --accent: rgba(139, 92, 246, 0.14);
+  --accent-foreground: #c4b5fd;
 }
 
 @theme inline {
@@ -111,6 +161,12 @@
   --color-accent-rose-soft: var(--accent-rose-soft);
   --color-surface-input: var(--surface-input);
   --color-surface-hover: var(--surface-hover);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-text-secondary: var(--text-secondary);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -139,11 +195,16 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Radius ladder — monotonic, 4 → 24px. Primitives use lg/xl only. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.5rem;
 }
 
 @layer base {
@@ -196,6 +257,36 @@
   .num { font-variant-numeric: tabular-nums; }
 
   .font-heading { font-family: var(--font-heading); }
+
+  /* Typography ladder */
+  .text-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--primary-2);
+  }
+
+  .text-display {
+    font-family: var(--font-heading);
+    font-size: clamp(2rem, 4vw, 3.25rem);
+    line-height: 1.05;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+
+  .text-title {
+    font-family: var(--font-heading);
+    font-size: clamp(1.35rem, 2vw, 1.75rem);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .text-body-muted {
+    color: var(--muted-foreground);
+    line-height: 1.65;
+  }
 
   .glass {
     background: var(--glass-bg);
@@ -329,6 +420,8 @@
   .stagger-4 { animation-delay: 200ms; }
   .stagger-5 { animation-delay: 250ms; }
   .stagger-6 { animation-delay: 300ms; }
+  .stagger-7 { animation-delay: 350ms; }
+  .stagger-8 { animation-delay: 400ms; }
 }
 
 /* ============================================================
@@ -377,6 +470,26 @@
   50% { background-position: 100% 50%; }
 }
 
+/* Slow ambient drift for the dashboard's aurora band. */
+@keyframes aurora-drift {
+  0%, 100% { transform: translate3d(-6%, -3%, 0) scale(1); opacity: 0.5; }
+  50% { transform: translate3d(7%, 5%, 0) scale(1.18); opacity: 0.8; }
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.5); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-aurora {
+    animation: aurora-drift 16s var(--ease-in-out) infinite;
+  }
+  .animate-live-dot {
+    animation: live-pulse 2.2s var(--ease-in-out) infinite;
+  }
+}
+
 /* Smooth colour transition while switching themes (class toggled for ~350ms). */
 html.theme-transition,
 html.theme-transition *,
@@ -396,27 +509,44 @@ html.theme-transition *::after {
 }
 
 .animate-fade-slide-up {
-  animation: fade-slide-up 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-name: fade-slide-up;
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
 }
 
 .animate-fade-in {
-  animation: fade-in 250ms ease-out both;
+  animation-name: fade-in;
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
 }
 
 .animate-scale-in {
-  animation: scale-in 250ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-name: scale-in;
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
 }
 
 .animate-shake {
-  animation: shake 400ms ease-in-out;
+  animation-name: shake;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
 }
 
 .animate-float {
-  animation: float 6s ease-in-out infinite;
+  animation-name: float;
+  animation-duration: 6s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
 }
 
 .animate-pulse-glow {
-  animation: pulse-glow 3s ease-in-out infinite;
+  animation-name: pulse-glow;
+  animation-duration: 3s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
 }
 
 /* Skeleton shimmer */
@@ -433,25 +563,66 @@ html.theme-transition *::after {
 
 /* Page transition wrapper */
 .page-enter {
-  animation: fade-slide-up 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-name: fade-slide-up;
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
 }
 
-/* Card hover lift */
+/* Card hover lift — opt-in via Card's `interactive` prop. */
 .hover-lift {
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease, border-color 220ms ease;
-}
-.hover-lift:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 40px -12px color-mix(in srgb, var(--primary) 25%, rgba(0,0,0,0.15));
-  border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}@media (hover: hover) and (pointer: fine) {
+  .hover-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px -12px color-mix(in srgb, var(--primary) 25%, rgba(0, 0, 0, 0.15));
+    border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+  }
 }
 
 /* Button press */
 .press-scale {
   transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
-.press-scale:hover { transform: scale(1.02); }
 .press-scale:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) {
+  .press-scale:hover { transform: scale(1.02); }
+}
+
+/* Brand-tinted glows. They read the tokens, so a palette change carries through. */
+.shadow-ai { box-shadow: 0 18px 60px -32px color-mix(in srgb, var(--accent-rose) 35%, transparent); }
+.shadow-ai-soft { box-shadow: 0 0 40px color-mix(in srgb, var(--accent-rose) 10%, transparent); }
+.shadow-ai-ring { box-shadow: 0 0 24px color-mix(in srgb, var(--accent-rose) 18%, transparent); }
+.shadow-active-nav { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 28%, transparent); }
+.shadow-nav-dot { box-shadow: 0 0 10px color-mix(in srgb, var(--primary-2) 55%, transparent); }
+
+/* Row and chart entrances. Gated in so reduced-motion users see the end state
+   immediately instead of waiting on a zero-length animation. */
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes chart-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot='table'] tbody tr {
+    animation: row-in 200ms var(--ease-out);
+  }
+  .animate-row {
+    animation-name: row-in;
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+    animation-fill-mode: backwards;
+  }
+  .animate-chart-in {
+    animation: chart-in 500ms var(--ease-out) both;
+  }
+}
 
 /* Button ripple */
 .btn-ripple {
@@ -501,6 +672,22 @@ html.theme-transition *::after {
 @keyframes toast-progress {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
+}
+
+/* Wide data tables: keep the identifying first column visible while the rest
+   scrolls horizontally on small screens. */
+@media (max-width: 639px) {
+  .table-sticky-first thead th:first-child,
+  .table-sticky-first tbody td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--card-solid);
+    box-shadow: 1px 0 0 var(--border);
+  }
+  .table-sticky-first thead th:first-child {
+    z-index: 3;
+  }
 }
 
 /* Scrollbar styling */

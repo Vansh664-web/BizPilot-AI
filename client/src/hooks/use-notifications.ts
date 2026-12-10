@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/hooks/use-auth';
 import { SoundManager } from '@/lib/sound-manager';
 
 export interface NotificationItem {
@@ -12,11 +13,18 @@ export interface NotificationItem {
 
 /** Live alerts derived from the current business. Falls back to empty on error. */
 export function useNotifications() {
+  const { session } = useAuth();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const prevCount = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
+    // Wait for auth/guest session: the first paint used to fire this request
+    // before the token was ready and logged a 401 in the console.
+    if (!session) {
+      setItems([]);
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiFetch<{ items: NotificationItem[]; unread: number }>('/notifications');
@@ -31,9 +39,9 @@ export function useNotifications() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [session]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (session) void refresh(); }, [refresh, session]);
   useEffect(() => {
     const onInvalidate = () => { void refresh(); };
     window.addEventListener('bizpilot:invalidate', onInvalidate);
